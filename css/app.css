@@ -128,3 +128,25 @@ nav.tabs a.on { color: var(--acc2); } nav.tabs a.on span { filter: none; opacity
 #modal .sheet { background: var(--card); width: 100%; max-height: 88vh; overflow: auto; border-radius: 18px 18px 0 0; padding: 14px 14px calc(var(--safe-b) + 14px); }
 #toast { position: fixed; top: calc(var(--safe-t) + 12px); left: 50%; transform: translateX(-50%); background: #262b36; padding: 10px 16px; border-radius: 99px; z-index: 60; }
 #toast[hidden] { display: none; }
+
+/* Grand minuteur */
+#bigtimer { position: fixed; inset: 0; z-index: 30; background: rgba(12,14,18,.97); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: calc(var(--safe-t) + 20px) 20px calc(var(--safe-b) + 20px); }
+#bigtimer[hidden] { display: none; }
+#bigtimer .ring { --p: 0; width: min(72vw, 300px); aspect-ratio: 1; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: radial-gradient(closest-side, #12151b 86%, transparent 87%), conic-gradient(var(--acc) calc(var(--p) * 1%), #262b36 0); }
+#bigtimer .clock { font-size: min(20vw, 84px); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; }
+#bigtimer .sub { color: var(--mut); letter-spacing: 3px; text-transform: uppercase; font-size: 13px; margin-top: 6px; }
+#bigtimer .msg { width: 100%; max-width: 420px; border-radius: 18px; padding: 16px 18px; text-align: center; background: #1d2635; }
+#bigtimer .msg .mt { font-size: 24px; font-weight: 800; margin-bottom: 4px; }
+#bigtimer .msg .mx { font-size: 18px; }
+#bigtimer .msg.last { background: #f2c14e; color: #1b1400; animation: glow 1.4s ease-in-out infinite; }
+#bigtimer .msg.done { background: #173a2c; color: #b9f5d8; }
+#bigtimer .msg.end { background: #173a2c; color: #b9f5d8; }
+@keyframes glow { 50% { box-shadow: 0 0 0 6px rgba(242,193,78,.25); } }
+#bigtimer .btns { display: flex; gap: 10px; width: 100%; max-width: 420px; }
+#bigtimer .btns button { flex: 1; height: 54px; border: 0; border-radius: 14px; background: #262b36; color: var(--txt); font: inherit; font-weight: 700; font-size: 17px; }
+#bigtimer .btns button:last-child { background: var(--acc); color: #fff; }
+#bigtimer .reduce { background: none; border: 0; color: var(--mut); font: inherit; padding: 8px 16px; }
+#alarm .am { background: rgba(0,0,0,.18); border-radius: 14px; padding: 12px 16px; max-width: 90vw; font-size: 18px; }
+#alarm .am:empty { display: none; }
+#alarm .am .mt { font-size: 22px; font-weight: 800; }

@@ -184,22 +184,49 @@ function exerciseCard(ex, ei) {
 
 // ------------------------------------------------------------------ Minuteur de repos
 let timerInt = null;
-function startTimer(seconds, label) {
+const fmtClock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+// msg = { kind: 'next' | 'last' | 'done' | 'end', title, text }
+function startTimer(seconds, label, msg) {
   if (!S.active || !(seconds > 0)) return;
-  S.active.timer = { end: Date.now() + seconds * 1000, total: seconds, label, fired: false };
+  S.active.timer = { end: Date.now() + seconds * 1000, total: seconds, label, msg, fired: false, big: true };
   save();
   updateTimer();
 }
+// Message affiché pendant le repos, selon ce qu'il reste à faire
+function restMessage(ei) {
+  const A = S.active, ex = A.exercises[ei];
+  const name = findExercise(S, ex.exId).name;
+  const left = ex.sets.filter(x => !x.done && x.type !== 'warmup').length;
+  const nextEx = [...A.exercises.slice(ei + 1), ...A.exercises.slice(0, ei)].find(e => e.sets.some(x => !x.done));
+  const nextName = nextEx ? findExercise(S, nextEx.exId).name : null;
+  const nextSi = ex.sets.findIndex(x => !x.done);
+  if (left === 1) return {
+    kind: 'last', title: 'Il te reste une seule série',
+    text: nextName ? `Va préparer ta prochaine machine : ${nextName}` : 'C\'est la dernière série de la séance, donne tout !',
+  };
+  if (nextSi < 0) return nextName
+    ? { kind: 'done', title: 'Exercice terminé ✔', text: `Passe à : ${nextName}` }
+    : { kind: 'end', title: 'Toutes les séries sont faites ✔', text: 'Tu peux terminer la séance.' };
+  const n = ex.sets.slice(0, nextSi + 1).filter(x => x.type !== 'warmup').length;
+  return { kind: 'next', title: `Encore ${left} séries`, text: `Prochaine : ${name}, série ${n}` };
+}
 function updateTimer() {
   const bar = document.getElementById('timer');
+  const big = document.getElementById('bigtimer');
   const t = S.active?.timer;
-  if (!t || t.fired) { bar.hidden = true; clearInterval(timerInt); timerInt = null; return; }
-  bar.hidden = false;
+  if (!t || t.fired) { bar.hidden = true; big.hidden = true; clearInterval(timerInt); timerInt = null; return; }
+  bar.hidden = !!t.big; big.hidden = !t.big;
   if (!timerInt) timerInt = setInterval(updateTimer, 250);
   const left = Math.max(0, Math.ceil((t.end - Date.now()) / 1000));
-  bar.querySelector('.t').textContent = fmtRest(left).replace(' s', '');
-  bar.querySelector('.l').textContent = t.label;
-  bar.querySelector('.p').style.width = `${(1 - left / t.total) * 100}%`;
+  const pct = (1 - left / t.total) * 100;
+  bar.querySelector('.t').textContent = fmtClock(left);
+  bar.querySelector('.l').textContent = t.msg ? `${t.msg.title} · ${t.msg.text}` : t.label;
+  bar.querySelector('.p').style.width = `${pct}%`;
+  big.querySelector('.clock').textContent = fmtClock(left);
+  big.querySelector('.ring').style.setProperty('--p', pct);
+  const m = big.querySelector('.msg');
+  m.className = 'msg ' + (t.msg?.kind || 'next');
+  m.innerHTML = t.msg ? `<div class="mt">${esc(t.msg.title)}</div><div class="mx">${esc(t.msg.text)}</div>` : esc(t.label);
   const el = document.getElementById('elapsed');
   if (el) el.textContent = fmtDur(Date.now() - new Date(S.active.start));
   if (left <= 0) fireAlarm();
@@ -208,8 +235,10 @@ function fireAlarm() {
   const t = S.active.timer;
   t.fired = true; save();
   updateTimer();
-  document.getElementById('alarm').hidden = false;
-  notify('Repos terminé 💪', t.label);
+  const al = document.getElementById('alarm');
+  al.querySelector('.am').innerHTML = t.msg ? `<div class="mt">${esc(t.msg.title)}</div><div>${esc(t.msg.text)}</div>` : '';
+  al.hidden = false;
+  notify('Repos terminé 💪', t.msg ? `${t.msg.title}. ${t.msg.text}` : t.label);
 }
 async function notify(title, body) {
   if (!S.settings.notifications || !('Notification' in window) || Notification.permission !== 'granted') return;
@@ -476,9 +505,8 @@ const actions = {
     const prev = S.active.exercises.flatMap(e => e.sets).filter(x => x.done && x.doneAt).map(x => new Date(x.doneAt).getTime()).sort((a, b) => b - a)[0];
     s.done = true; s.doneAt = new Date(now).toISOString();
     s.restTaken = prev ? Math.round((now - prev) / 1000) : null;
-    const e = findExercise(S, ex.exId);
-    const nextIdx = ex.sets.findIndex(x => !x.done);
-    startTimer(+s.rest || 0, nextIdx >= 0 ? `Prochaine : ${e.name}, série ${nextIdx + 1}` : 'Exercice terminé, passe au suivant');
+    const msg = restMessage(+el.dataset.ei);
+    startTimer(+s.rest || 0, msg.text, msg);
     save(); render();
   },
   applyRec(el) {
@@ -531,6 +559,8 @@ const actions = {
     S.active = null; save(); releaseAwake(); go('#/');
   },
   timerAdd(el) { const t = S.active?.timer; if (!t) return; t.end += +el.dataset.v * 1000; t.total += +el.dataset.v; save(); updateTimer(); },
+  timerBig() { if (S.active?.timer) { S.active.timer.big = true; save(); updateTimer(); } },
+  timerSmall() { if (S.active?.timer) { S.active.timer.big = false; save(); updateTimer(); } },
   timerStop() { if (S.active?.timer) { S.active.timer = null; save(); updateTimer(); } },
 
   // Programmes

@@ -13,17 +13,28 @@
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="css/app.css">
-  <script>window.APP_VERSION = '0.1.0';</script>
+  <script>window.APP_VERSION = '0.2.0';</script>
 </head>
 <body>
   <main id="main"></main>
 
   <a id="active-pill" href="#/session" hidden></a>
 
+  <div id="bigtimer" hidden>
+    <div class="ring"><div class="clock">0:00</div><div class="sub">repos</div></div>
+    <div class="msg"></div>
+    <div class="btns">
+      <button data-a="timerAdd" data-v="-15">−15 s</button>
+      <button data-a="timerAdd" data-v="15">+15 s</button>
+      <button data-a="timerStop">Passer</button>
+    </div>
+    <button class="reduce" data-a="timerSmall">Réduire ↓</button>
+  </div>
+
   <div id="timer" hidden>
     <div class="p"></div>
     <div class="row sb">
-      <div><div class="t">0:00</div><div class="l small"></div></div>
+      <div data-a="timerBig" class="grow"><div class="t">0:00</div><div class="l small"></div></div>
       <div class="tools">
         <button data-a="timerAdd" data-v="-15">−15</button>
         <button data-a="timerAdd" data-v="15">+15</button>
@@ -34,7 +45,8 @@
 
   <div id="alarm" hidden>
     <div class="big">Repos terminé</div>
-    <div>Touche l'écran pour continuer</div>
+    <div class="am"></div>
+    <div class="small">Touche l'écran pour continuer</div>
   </div>
 
   <div id="modal" hidden></div>
