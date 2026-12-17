@@ -230,6 +230,13 @@ export function recapText(S, from, to, label) {
     L.push(`${findExercise(S, id).name} : ${a.length} séance(s) · ${fmtKg(f.best.kg)}×${f.best.reps} → ${fmtKg(l.best.kg)}×${l.best.reps}${delta}`);
   }
 
+  // Mesures
+  const ms = (S.measures || []).filter(m => new Date(m.date) >= from && new Date(m.date) < to).sort((a, b) => new Date(a.date) - new Date(b.date));
+  if (ms.length) {
+    L.push('', '== MESURES ==');
+    for (const m of ms) L.push(`${new Date(m.date).toLocaleDateString('fr-FR')} : ${m.weight !== '' && m.weight != null ? m.weight + ' kg' : '–'} · taille ${m.waist !== '' && m.waist != null ? m.waist + ' cm' : '–'}${m.note ? ' (' + m.note + ')' : ''}`);
+  }
+
   // Détail des séances
   L.push('', '== DÉTAIL DES SÉANCES ==');
   for (const s of sessions) {

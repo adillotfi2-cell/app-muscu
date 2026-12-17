@@ -100,6 +100,7 @@ function defaults() {
     programs: defaultPrograms(),
     customExercises: [],
     sessions: [],
+    measures: [],
     active: null,
   };
 }
@@ -111,7 +112,7 @@ export function load() {
       const s = JSON.parse(raw);
       const d = defaults();
       s.settings = { ...d.settings, ...s.settings, targets: { ...d.settings.targets, ...(s.settings?.targets || {}) } };
-      s.programs ||= []; s.customExercises ||= []; s.sessions ||= [];
+      s.programs ||= []; s.customExercises ||= []; s.sessions ||= []; s.measures ||= [];
       return s;
     }
   } catch (e) { console.error(e); }
