@@ -20,6 +20,7 @@ export function slotOf(date) {
 
 export const fmtKg = v => (v == null || v === '' || isNaN(v)) ? '–' : (+v).toLocaleString('fr-FR', { maximumFractionDigits: 2 });
 export const fmtDate = d => new Date(d).toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit', year: '2-digit' });
+export const fmtDT = d => { const x = new Date(d); return x.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) + ' · ' + x.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); };
 export const fmtTime = d => new Date(d).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 export const fmtDur = ms => { const m = Math.round(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}` : `${m} min`; };
 export const fmtRest = s => s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s} s`;
@@ -129,7 +130,8 @@ function roundStep(v, step, mode) {
 export const e1rm = (kg, reps) => kg > 0 && reps > 0 ? kg * (1 + reps / 30) : 0;
 
 // Conseil pour la série de travail n° idx (0-based)
-export function recommend(S, exId, idx, target, session) {
+export function recommend(S, exId, idx, target, session, inc = 1) {
+  const unit = inc === 1 ? 'rep' : 's';
   const lo = target.repsMin, hi = target.repsMax, rpe = target.rpe || 8;
   const step = S.settings.step || 0.25;
   const lp = lastPerf(S, exId, session?.id);
@@ -148,7 +150,7 @@ export function recommend(S, exId, idx, target, session) {
       reps = lo; repsTxt = `${lo}-${Math.min(hi, lo + 2)}`;
       why = `Haut de fourchette atteint sur toutes les séries → +${fmtKg(kg - refKg)} kg.`;
     } else {
-      reps = refReps + 1; repsTxt = `${reps}`;
+      reps = refReps + inc; repsTxt = `${reps}`;
       why = 'Haut de fourchette atteint → ajoute une rep ou du lest.';
     }
   } else if (refReps < lo) {
@@ -161,8 +163,8 @@ export function recommend(S, exId, idx, target, session) {
     reps = refReps; repsTxt = `${reps}`;
     why = 'Proche de l\'échec la dernière fois → même charge, mêmes reps.';
   } else {
-    reps = Math.min(hi, refReps + 1); repsTxt = `${reps}`;
-    why = `Même charge, +1 rep (dernière fois ${fmtKg(refKg)} × ${refReps}${refRpe != null ? ' @' + refRpe : ''}).`;
+    reps = Math.min(hi, refReps + inc); repsTxt = `${reps}`;
+    why = `Même charge, +${inc} ${unit} (dernière fois ${fmtKg(refKg)} × ${refReps}${refRpe != null ? ' @' + refRpe : ''}).`;
   }
   if (low) why += ' Forme basse aujourd\'hui : reste prudent.';
   return { kg: refKg > 0 ? kg : (refKg === 0 ? 0 : null), reps, repsTxt, why, ref };

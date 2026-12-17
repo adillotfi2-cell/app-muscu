@@ -291,10 +291,14 @@ export function slug(s) {
     .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
 
+// Exercices mesurés en secondes plutôt qu'en répétitions
+const TIMED = new Set(['gainage-planche', 'gainage-lateral', 'hollow-hold', 'suspension-a-la-barre', 'gainage-copenhague', 'marche-du-fermier']);
+
 export const LIBRARY = RAW.map(([name, equip, prim, sec]) => ({
   id: slug(name),
   name,
   equip,
+  mode: TIMED.has(slug(name)) ? 'time' : 'reps',
   primary: prim.split(' ').filter(Boolean),
   secondary: sec.split(' ').filter(Boolean),
 }));

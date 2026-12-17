@@ -1,9 +1,10 @@
 import { load, persist, resetAll, uid, allExercises, findExercise, MUSCLES, MAX_PROGRAMS } from './store.js';
 import { EQUIPMENT, slug } from './exercises.js';
-import { bodySVG } from './body.js';
+import { bodyHTML, paintBodies, muscleAt } from './body.js';
+import { computeTrophies, trophyLevels, weekStreak, TIERS } from './trophies.js';
 import { lineChart, radarChart } from './charts.js';
 import {
-  SLOTS, CHECKIN, slotOf, fmtKg, fmtDate, fmtTime, fmtDur, fmtRest, checkinScore, doneWork,
+  SLOTS, CHECKIN, slotOf, fmtKg, fmtDate, fmtTime, fmtDT, fmtDur, fmtRest, checkinScore, doneWork,
   finishedSessions, weekBounds, volume, muscleState, statusOf, nextProgram, recoveryWarnings,
   lastPerf, recommend, warmupRec, sessionStats, recapText, e1rm,
 } from './logic.js';
@@ -27,24 +28,28 @@ const isStandalone = () => window.navigator.standalone || matchMedia('(display-m
 const routes = {
   '': viewHome, checkin: viewCheckin, session: viewSession, programs: viewPrograms, program: viewProgram,
   body: viewBody, history: viewHistory, library: viewLibrary, exercise: viewExercise, 'exercise-edit': viewExerciseEdit,
-  recap: viewRecap, settings: viewSettings, more: viewMore, summary: viewSummary, measures: viewMeasures,
+  recap: viewRecap, settings: viewSettings, more: viewMore, summary: viewSummary, measures: viewMeasures, trophies: viewTrophies,
 };
 
 function render() {
   const [, r = '', arg] = location.hash.split('/');
   const view = routes[r] || viewHome;
   main.innerHTML = view(arg ? decodeURIComponent(arg) : undefined);
+  const key = r + '/' + (arg || '');
+  main.classList.toggle('anim', key !== render.last); render.last = key;
   document.querySelectorAll('nav.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tabOf(r)));
   const pill = document.getElementById('active-pill');
   pill.hidden = !S.active || r === 'session';
   if (S.active) pill.textContent = `● Séance en cours — ${S.active.programName.split(' — ')[0]}`;
   if (r === 'library') renderLibList();
+  paintBodies(main);
   updateTimer();
 }
 function tabOf(r) {
   if (['', 'checkin', 'session'].includes(r)) return 'home';
   if (['programs', 'program'].includes(r)) return 'programs';
   if (r === 'body') return 'body';
+  if (r === 'trophies') return 'more';
   if (r === 'history' || r === 'summary') return 'history';
   return 'more';
 }
@@ -61,29 +66,60 @@ function viewHome() {
   const last = finishedSessions(S)[0];
   const weekCount = finishedSessions(S).filter(s => new Date(s.start) >= ws).length;
   const ios = /iPhone|iPad/.test(navigator.userAgent);
+  const streak = weekStreak(S, 4);
+  const days = [...Array(7)].map((_, i) => { const d = new Date(ws); d.setDate(d.getDate() + i); const n = finishedSessions(S).filter(s => new Date(s.start).toDateString() === d.toDateString()).length; return { d, n, today: d.toDateString() === new Date().toDateString() }; });
+  const quote = QUOTES[Math.floor(Date.now() / 864e5) % QUOTES.length];
+  const now = new Date();
   return `
-  <header class="top"><h1>Muscu</h1><span class="muted">${new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</span></header>
+  <section class="hero">
+    <div class="hero-img"></div>
+    <div class="hero-t">
+      <div class="kicker">${now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · ${fmtTime(now)}</div>
+      <h1 class="display">${greet(now)}</h1>
+      <p class="quote">${quote}</p>
+      <div class="hero-stats">
+        <div><b>${weekCount}</b><span>séances<br>cette semaine</span></div>
+        <div><b>${streak.current}</b><span>semaines<br>d'affilée 🔥</span></div>
+      </div>
+    </div>
+  </section>
+  <div class="week">${days.map(x => `<div class="wd ${x.n ? 'done' : ''} ${x.today ? 'today' : ''}"><span>${x.d.toLocaleDateString('fr-FR', { weekday: 'narrow' })}</span><i>${x.n ? '✓' : x.d.getDate()}</i></div>`).join('')}</div>
   ${ios && !isStandalone() ? `<div class="card info">📲 Pour installer l'app : bouton <b>Partager</b> de Safari → <b>Sur l'écran d'accueil</b>.</div>` : ''}
-  ${S.active ? `<div class="card hl"><div class="row sb"><div><b>Séance en cours</b><div class="muted">${esc(S.active.programName)} · depuis ${fmtTime(S.active.start)}</div></div><a class="btn" href="#/session">Reprendre</a></div></div>` : ''}
-  ${!S.active && next ? `<div class="card">
-      <div class="muted small">PROCHAINE SÉANCE</div>
-      <h2>${esc(next.name)}</h2>
+  ${S.active ? `<div class="card hl"><div class="row sb"><div><b>Séance en cours</b><div class="muted">${esc(S.active.programName)} · commencée le ${fmtDT(S.active.start)}</div></div><a class="btn" href="#/session">Reprendre</a></div></div>` : ''}
+  ${!S.active && next ? `<div class="card next-card">
+      <div class="kicker">PROCHAINE SÉANCE</div>
+      <h2 class="display sm">${esc(next.name)}</h2>
       <div class="muted">${next.exercises.length} exercices · ${next.exercises.filter(e => !e.optional).reduce((a, e) => a + e.sets.length, 0)} séries</div>
       ${warn.length ? `<div class="warn">⚠️ Moins de 48 h de récupération : ${warn.map(esc).join(' · ')}</div>` : ''}
-      <a class="btn big" href="#/checkin/${next.id}">Commencer</a>
+      <a class="btn big glow" href="#/checkin/${next.id}">Commencer la séance</a>
       <details class="other"><summary>Choisir une autre séance</summary>
         ${S.programs.map(p => `<a class="li" href="#/checkin/${p.id}">${esc(p.name)}</a>`).join('')}
       </details>
     </div>` : ''}
   <div class="card">
-    <div class="row sb"><div class="muted small">CETTE SEMAINE · ${weekCount} séance(s)</div><a href="#/body" class="small">Voir le corps →</a></div>
+    <div class="row sb"><div class="kicker">TON CORPS CETTE SEMAINE</div><a href="#/body" class="small">Détail →</a></div>
+    ${bodyHTML(st, null, 'mini')}
     ${overs.length ? `<div class="warn">🔥 Volume trop élevé : ${overs.map(([m, x]) => `${MUSCLES[m]} (${fmtKg(x.v)}/${x.max})`).join(', ')}</div>` : ''}
+    <div class="kicker" style="margin-top:10px">EN RETARD SUR LA CIBLE</div>
     ${behind.map(([m, x]) => gauge(m, x)).join('')}
   </div>
   ${measureDue() ? `<a class="card li-card info" href="#/measures">📏 <b>Mesures de la semaine</b><div class="muted small">Note ton poids et ton tour de taille au nombril.</div></a>` : ''}
-  ${last ? `<a class="card li-card" href="#/history/${last.id}"><div class="muted small">DERNIÈRE SÉANCE</div>
-    <b>${esc(last.programName)}</b><div class="muted">${fmtDate(last.start)} · ${fmtTime(last.start)} (${SLOTS[last.slot]}) · ${fmtDur(sessionStats(S, last).dur)} · ${sessionStats(S, last).sets} séries</div></a>` : ''}
+  ${last ? `<a class="card li-card" href="#/history/${last.id}"><div class="kicker">DERNIÈRE SÉANCE</div>
+    <b>${esc(last.programName)}</b><div class="muted">${fmtDT(last.start)} (${SLOTS[last.slot]}) · ${fmtDur(sessionStats(S, last).dur)} · ${sessionStats(S, last).sets} séries</div></a>` : ''}
   `;
+}
+const QUOTES = [
+  'Le marbre ne se sculpte pas en un jour. Une série après l\'autre.',
+  'La régularité bat l\'intensité. Viens, fais ta séance, repars.',
+  'Personne ne verra la série de trop. Tout le monde verra le résultat.',
+  'Aujourd\'hui compte. Demain se construit maintenant.',
+  'Une répétition de plus que la dernière fois. C\'est tout.',
+  'Le corps suit ce que l\'esprit répète.',
+  'Pas de motivation ? Pas grave. La discipline, elle, est là.',
+];
+function greet(d) {
+  const h = d.getHours();
+  return h < 11 ? 'Debout,<br>champion.' : h < 15 ? 'Pause midi,<br>place au fer.' : h < 18 ? 'L\'après-midi<br>t\'appartient.' : 'Termine la journée<br>en force.';
 }
 
 function gauge(m, x) {
@@ -109,7 +145,7 @@ function viewCheckin(pid) {
   ${bf ? `<div class="card hl"><b>${esc(p.name)}</b><div class="muted small">Séance du ${new Date(bf.date).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
     <div class="row"><label class="grow">Début<input type="time" data-f="bf.start" value="${bf.start}"></label><label class="grow">Fin<input type="time" data-f="bf.end" value="${bf.end}"></label></div>
     <button class="btn sm ghost" data-a="bfCancel">Annuler la saisie passée</button></div>`
-    : `<div class="card"><b>${esc(p.name)}</b><div class="muted">Il est ${fmtTime(new Date())} · créneau ${SLOTS[slotOf(new Date())]}</div></div>`}
+    : `<div class="card"><b>${esc(p.name)}</b><div class="muted">Nous sommes le ${fmtDT(new Date())} · créneau ${SLOTS[slotOf(new Date())]}</div></div>`}
   <div class="card">
     <p class="muted">Comment te sens-tu ? (1 = très mal, 5 = au top)</p>
     ${CHECKIN.map(([k, n]) => `<div class="ci"><span>${n}</span><div class="seg">${[1, 2, 3, 4, 5].map(v => `<button class="${c[k] === v ? 'on' : ''}" data-a="ci" data-k="${k}" data-v="${v}">${v}</button>`).join('')}</div></div>`).join('')}
@@ -126,7 +162,7 @@ function sessionExercise(pe) {
   const sets = [];
   if (S.settings.autoWarmup) sets.push(makeSet('warmup', { repsMin: 8, repsMax: 10, rest: 60, rpe: 5, note: '' }));
   pe.sets.forEach(t => sets.push(makeSet('work', t)));
-  return { exId: pe.exId, pnote: pe.note || '', optional: !!pe.optional, note: '', sets };
+  return { exId: pe.exId, pnote: pe.note || '', optional: !!pe.optional, superset: !!pe.superset, note: '', sets };
 }
 
 function recFor(ex, si) {
@@ -136,18 +172,26 @@ function recFor(ex, si) {
     const firstWork = works[0];
     return warmupRec(S, firstWork ? recommend(S, ex.exId, 0, firstWork.target, S.active) : null);
   }
-  return recommend(S, ex.exId, works.indexOf(set), set.target, S.active);
+  const timed = findExercise(S, ex.exId).mode === 'time';
+  const rec = recommend(S, ex.exId, works.indexOf(set), set.target, S.active, timed ? 5 : 1);
+  if (set.kind === 'drop') {
+    const prev = [...ex.sets.slice(0, si)].reverse().find(x => x.done && +x.kg > 0);
+    if (prev) return { kg: Math.max(0, Math.round(prev.kg * 0.8 / (S.settings.step || 0.25)) * (S.settings.step || 0.25)), reps: rec.reps, repsTxt: 'max', why: 'Dégressive : −20 % et enchaîne sans repos jusqu\'à l\'échec technique.' };
+  }
+  if (set.kind === 'rp') return { ...rec, repsTxt: 'max', why: 'Rest-pause : même charge, 15 s de pause, autant de reps que possible.' };
+  return rec;
 }
+const KINDS = { normal: '', drop: 'D', rp: 'RP' };
 
 function viewSession() {
   const A = S.active;
   if (!A) return `<div class="card">Aucune séance en cours. <a href="#/">Accueil</a></div>`;
   const st = sessionStats(S, A);
   return `
-  <header class="top"><h1>${esc(A.programName.split(' — ')[0])}</h1><span class="muted small">${fmtTime(A.start)} · ${SLOTS[A.slot]} · <span id="elapsed">${fmtDur(st.dur)}</span></span></header>
+  <header class="top"><h1>${esc(A.programName.split(' — ')[0])}</h1><span class="muted small">${fmtDT(A.start)} · ${SLOTS[A.slot]} · <span id="elapsed">${fmtDur(st.dur)}</span></span></header>
   ${A.backfill ? `<div class="warn">📅 Saisie d'une séance passée : ${fmtDate(A.start)}, ${fmtTime(A.start)}–${fmtTime(A.backfill.end)}. Pas de minuteur.</div>` : ''}
   ${exerciseStrip()}
-  ${A.exercises.map((ex, ei) => exerciseCard(ex, ei)).join('')}
+  ${A.exercises.map((ex, ei) => exerciseCard(ex, ei) + (ex.superset && ei < A.exercises.length - 1 ? '<div class="sslink">⛓ SUPERSET · enchaîne sans repos</div>' : '')).join('')}
   <button class="btn ghost" data-a="addSessionEx">+ Ajouter un exercice</button>
   <div class="card"><textarea data-f="sess.note" placeholder="Note de séance">${esc(A.note || '')}</textarea></div>
   <button class="btn big" data-a="finishSession">Terminer la séance</button>
@@ -165,7 +209,7 @@ function exerciseCard(ex, ei) {
     <div class="muted small exn">EXERCICE ${ei + 1}/${total}</div>
     <div class="row sb"><div><b>${esc(e.name)}</b> ${ex.optional ? '<span class="tag">facultatif</span>' : ''}
       <div class="muted small">${muscleNames(e.primary)}${e.secondary.length ? ' · <i>' + muscleNames(e.secondary) + '</i>' : ''}</div></div>
-      <div class="tools"><a class="tb" href="#/exercise/${ex.exId}" title="Progression">📈</a><button data-a="exSwap" data-ei="${ei}" title="Remplacer">⇄</button><button data-a="exUp" data-ei="${ei}">↑</button><button data-a="exDown" data-ei="${ei}">↓</button><button data-a="exDel" data-ei="${ei}">✕</button></div></div>
+      <div class="tools"><a class="tb" href="#/exercise/${ex.exId}" title="Progression">📈</a><button data-a="exSwap" data-ei="${ei}" title="Remplacer">⇄</button><button data-a="exSuper" data-ei="${ei}" class="${ex.superset ? 'on' : ''}" title="Superset avec le suivant">🔗</button><button data-a="exUp" data-ei="${ei}">↑</button><button data-a="exDown" data-ei="${ei}">↓</button><button data-a="exDel" data-ei="${ei}">✕</button></div></div>
     ${ex.pnote ? `<div class="pnote">📌 ${esc(ex.pnote)}</div>` : ''}
     ${lp ? `<div class="last">Dernière fois : ${fmtDate(lp.session.start)}, ${SLOTS[lp.session.slot]}</div>` : '<div class="last">Première fois sur cet exercice.</div>'}
     <div class="sets">
@@ -174,12 +218,13 @@ function exerciseCard(ex, ei) {
         const isW = s.type === 'warmup';
         const label = isW ? 'É' : ++wn;
         const prev = !isW && lp ? lp.sets[wn - 1] : null;
-        const tgt = isW ? 'Échauffement' : `${s.target.repsMin}-${s.target.repsMax} reps · RPE ${s.target.rpe}`;
-        return `<div class="set2 ${s.done ? 'done' : ''} ${s.type}">
+        const tgt = isW ? 'Échauffement' : s.kind === 'drop' ? 'Dégressive' : s.kind === 'rp' ? 'Rest-pause' : `${s.target.repsMin}-${s.target.repsMax} ${e.mode === 'time' ? 's' : 'reps'} · RPE ${s.target.rpe}`;
+        const timed = e.mode === 'time';
+        return `<div class="set2 ${s.done ? 'done' : ''} ${s.type} ${s.kind && s.kind !== 'normal' ? 'k-' + s.kind : ''}">
           <div class="srow">
-            <span class="n">${label}</span>
+            <button class="n" ${isW ? '' : `data-a="setKind" data-ei="${ei}" data-si="${si}"`}>${label}${s.kind && s.kind !== 'normal' ? `<i>${KINDS[s.kind]}</i>` : ''}</button>
             <div class="stepper"><button data-a="step" data-k="kg" data-d="-1" data-ei="${ei}" data-si="${si}">−</button><input inputmode="decimal" data-f="set.kg" data-ei="${ei}" data-si="${si}" value="${esc(s.kg)}" placeholder="${rec?.kg != null ? fmtKg(rec.kg) : 'kg'}"><button data-a="step" data-k="kg" data-d="1" data-ei="${ei}" data-si="${si}">+</button><span class="u">kg</span></div>
-            <div class="stepper"><button data-a="step" data-k="reps" data-d="-1" data-ei="${ei}" data-si="${si}">−</button><input inputmode="numeric" data-f="set.reps" data-ei="${ei}" data-si="${si}" value="${esc(s.reps)}" placeholder="${rec ? rec.reps : ''}"><button data-a="step" data-k="reps" data-d="1" data-ei="${ei}" data-si="${si}">+</button><span class="u">reps</span></div>
+            <div class="stepper"><button data-a="step" data-k="reps" data-d="-1" data-ei="${ei}" data-si="${si}">−</button><input inputmode="numeric" data-f="set.reps" data-ei="${ei}" data-si="${si}" value="${esc(s.reps)}" placeholder="${rec ? rec.reps : ''}"><button data-a="step" data-k="reps" data-d="1" data-ei="${ei}" data-si="${si}">+</button><span class="u">${timed ? 'sec' : 'reps'}</span></div>
             <button class="ok" data-a="validate" data-ei="${ei}" data-si="${si}">✓</button>
           </div>
           <div class="sinfo">
@@ -333,7 +378,8 @@ function viewProgram(pid) {
       <div class="row sb"><div><b>${esc(e.name)}</b><div class="muted small">${muscleNames(e.primary)} · ${EQUIPMENT[e.equip] || ''}</div></div>
         <div class="tools"><button data-a="peUp" data-pid="${p.id}" data-ei="${ei}">↑</button><button data-a="peDown" data-pid="${p.id}" data-ei="${ei}">↓</button><button data-a="peDel" data-pid="${p.id}" data-ei="${ei}">✕</button></div></div>
       <div class="row"><button class="btn sm ghost" data-a="peSwap" data-pid="${p.id}" data-ei="${ei}">Changer d'exercice</button>
-        <label class="chk"><input type="checkbox" data-f="pe.optional" data-pid="${p.id}" data-ei="${ei}" ${pe.optional ? 'checked' : ''}> Facultatif</label></div>
+        <label class="chk"><input type="checkbox" data-f="pe.optional" data-pid="${p.id}" data-ei="${ei}" ${pe.optional ? 'checked' : ''}> Facultatif</label>
+        <label class="chk"><input type="checkbox" data-f="pe.superset" data-pid="${p.id}" data-ei="${ei}" ${pe.superset ? 'checked' : ''}> Superset avec le suivant</label></div>
       <input data-f="pe.note" data-pid="${p.id}" data-ei="${ei}" value="${esc(pe.note)}" placeholder="Consigne (variante, technique…)">
       <div class="psets">
         <div class="pset head"><span>#</span><span>reps min</span><span>reps max</span><span>repos s</span><span>RPE</span><span></span></div>
@@ -367,7 +413,7 @@ function viewBody() {
   const sel = ui.selMuscle;
   return `<header class="top"><h1>Corps</h1></header>
   <div class="seg wide">${[['week', 'Cette semaine'], ['last', 'Sem. dernière'], ['7d', '7 jours']].map(([k, n]) => `<button class="${ui.bodyRange === k ? 'on' : ''}" data-a="bodyRange" data-v="${k}">${n}</button>`).join('')}</div>
-  <div class="card bodycard">${bodySVG(st, sel)}
+  <div class="card bodycard">${bodyHTML(st, sel)}
     <div class="legend"><span>0</span><div class="grad"></div><span>cible</span><span class="over-dot"></span><span>trop</span></div>
   </div>
   ${sel ? `<div class="card hl"><div class="row sb"><b>${MUSCLES[sel]}</b><button class="btn sm ghost" data-a="muscle" data-m="">✕</button></div>
@@ -449,7 +495,7 @@ function viewSessionDetail(id) {
   const c = s.checkin || {};
   return `<header class="top"><a href="#/history" class="back">‹</a><h1>${esc(s.programName.split(' — ')[0])}</h1></header>
   <div class="card"><b>${esc(s.programName)}</b>
-    <div class="muted">${fmtDate(s.start)} · ${fmtTime(s.start)} → ${fmtTime(s.end)} · ${SLOTS[s.slot]} · ${fmtDur(st.dur)}</div>
+    <div class="muted">${fmtDT(s.start)} → ${fmtTime(s.end)} · ${SLOTS[s.slot]} · ${fmtDur(st.dur)}</div>
     <div class="muted small">${st.sets} séries de travail · ${Math.round(st.tonnage)} kg soulevés</div>
     <div class="small">${CHECKIN.map(([k, n]) => `${n.split(' ')[0]} <b>${c[k] ?? '–'}</b>`).join(' · ')}</div>
     ${c.note ? `<div class="pnote">${esc(c.note)}</div>` : ''}
@@ -491,8 +537,9 @@ function viewSummary(id) {
     <div class="stat"><b>${Math.round(st.tonnage).toLocaleString('fr-FR')}</b><span>kg soulevés${pst ? ` <i class="${st.tonnage >= pst.tonnage ? 'up' : 'down'}">${pct(st.tonnage, pst.tonnage)}</i>` : ''}</span></div>
     <div class="stat"><b>${prs.length}</b><span>record(s)</span></div>
   </div>
+  ${(s.newTrophies || []).length ? `<a class="card trophy-new" href="#/trophies">${s.newTrophies.map(n => { const t = computeTrophies(S).find(x => x.id === n.id); return t ? `<div class="tn"><span class="medal" style="--c:${TIERS[n.level - 1].color}">${t.icon}</span><div><b>Trophée ${esc(t.name)} — ${TIERS[n.level - 1].name}</b><div class="muted small">${t.steps[n.level - 1]} ${esc(t.unit)}</div></div></div>` : ''; }).join('')}</a>` : ''}
   ${prs.length ? `<div class="card prcard"><b>🏆 Records battus</b>${prs.map(p => `<div class="small">${esc(p)}</div>`).join('')}</div>` : ''}
-  <div class="card bodycard"><div class="muted small">MUSCLES TRAVAILLÉS</div>${bodySVG(state, null)}
+  <div class="card bodycard"><div class="muted small">MUSCLES TRAVAILLÉS</div>${bodyHTML(state, null)}
     ${Object.entries(vol).sort((a, b) => b[1] - a[1]).map(([m, n]) => `<span class="tag">${MUSCLES[m]} · ${n}</span>`).join(' ')}</div>
   <div class="card"><b>Exercices</b>${prevSame ? `<div class="muted small">▲▼ comparé au ${fmtDate(prevSame.start)} (même programme)</div>` : ''}${rows}</div>
   <a class="btn big" href="#/">Retour à l'accueil</a>
@@ -567,7 +614,7 @@ function viewExercise(id) {
     <p class="muted small">1RM estimé = charge × (1 + reps / 30), formule d'Epley : une estimation, pas un vrai maximum.</p>
   </div>
   <a class="card li-card" href="https://www.youtube.com/results?search_query=${q}" target="_blank" rel="noopener">▶️ <b>Voir la technique</b><div class="muted small">Recherche vidéo sur YouTube</div></a>
-  <div class="card"><b>Historique</b>${hist.length ? [...hist].reverse().map(h => `<div class="row sb small"><span>${fmtDate(h.s.start)} ${fmtTime(h.s.start)}</span><span>${h.sets.map(x => `${fmtKg(x.kg)}×${x.reps}`).join(' · ')}</span></div>`).join('') : '<p class="muted small">Jamais fait.</p>'}</div>`;
+  <div class="card"><b>Historique</b>${hist.length ? [...hist].reverse().map(h => `<div class="row sb small"><span>${fmtDT(h.s.start)}</span><span>${h.sets.map(x => `${fmtKg(x.kg)}×${x.reps}`).join(' · ')}</span></div>`).join('') : '<p class="muted small">Jamais fait.</p>'}</div>`;
 }
 function viewExerciseEdit(id) {
   const e = id && id !== 'new' ? S.customExercises.find(x => x.id === id) : { name: '', equip: 'M', primary: [], secondary: [] };
@@ -576,6 +623,7 @@ function viewExerciseEdit(id) {
   return `<header class="top"><a href="#/library" class="back">‹</a><h1>${id === 'new' ? 'Nouvel exercice' : 'Modifier'}</h1></header>
   <form id="exform" class="card">
     <label>Nom<input name="name" value="${esc(e.name)}" required></label>
+    <label>Mesure<select name="mode"><option value="reps" ${e.mode !== 'time' ? 'selected' : ''}>Charge × répétitions</option><option value="time" ${e.mode === 'time' ? 'selected' : ''}>Charge × durée (secondes)</option></select></label>
     <label>Matériel<select name="equip">${Object.entries(EQUIPMENT).map(([k, n]) => `<option value="${k}" ${e.equip === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     <fieldset><legend>Muscles principaux</legend><div class="grid2">${box('primary', e.primary)}</div></fieldset>
     <fieldset><legend>Muscles secondaires</legend><div class="grid2">${box('secondary', e.secondary)}</div></fieldset>
@@ -604,8 +652,25 @@ function viewRecap() {
 }
 
 // ------------------------------------------------------------------ Plus / réglages
+function viewTrophies() {
+  const tr = computeTrophies(S);
+  const streak = weekStreak(S, 4);
+  return `<header class="top"><a href="#/more" class="back">‹</a><h1>Trophées</h1></header>
+  <div class="card streak-card"><div class="flame">🔥</div><div><div class="big-n">${streak.current}</div><div class="muted small">semaine(s) d'affilée à 4 séances ou plus · record ${streak.best}</div></div></div>
+  <div class="trophies">${tr.map(t => `<div class="trophy ${t.level ? 'got' : ''}" style="--c:${t.tier ? t.tier.color : '#3a3f4b'}">
+    <div class="medal">${t.icon}</div>
+    <b>${esc(t.name)}</b>
+    <div class="tier">${t.tier ? t.tier.name : 'À débloquer'}</div>
+    <div class="pips">${[0, 1, 2, 3, 4].map(i => `<i class="${i < t.level ? 'on' : ''}" style="--c:${TIERS[i].color}"></i>`).join('')}</div>
+    <div class="tbar"><div style="width:${Math.round(Math.min(1, t.progress) * 100)}%"></div></div>
+    <div class="muted small">${fmtKg(t.value)} ${esc(t.unit)}${t.next ? ` · prochain : ${t.next}` : ' · max atteint'}</div>
+  </div>`).join('')}</div>
+  <p class="muted small center">Bronze → Argent → Or → Platine → Diamant. Tout est calculé à partir de ton historique.</p>`;
+}
 function viewMore() {
+  const tr = computeTrophies(S), got = tr.reduce((a, t) => a + t.level, 0);
   return `<header class="top"><h1>Plus</h1></header>
+  <a class="card li-card" href="#/trophies"><b>🏅 Trophées</b><div class="muted small">${got} / ${tr.length * 5} paliers débloqués</div></a>
   <a class="card li-card" href="#/recap"><b>📋 Récap pour Claude</b><div class="muted small">Texte à copier pour analyser un mois de séances</div></a>
   <a class="card li-card" href="#/measures"><b>📏 Mesures</b><div class="muted small">Poids de corps et tour de taille, avec courbes</div></a>
   <a class="card li-card" href="#/library"><b>📚 Bibliothèque d'exercices</b><div class="muted small">${allExercises(S).length} exercices · créer les tiens</div></a>
@@ -693,7 +758,19 @@ const actions = {
     s.pr = pr;
     s.restTaken = prev ? Math.round((now - prev) / 1000) : null;
     if (S.active.backfill) { s.doneAt = null; s.restTaken = null; save(); render(); if (pr) toast('🏆 ' + pr); return; }
-    const msg = restMessage(+el.dataset.ei);
+    const ei = +el.dataset.ei, nextSet = ex.sets[+el.dataset.si + 1];
+    if (nextSet && !nextSet.done && (nextSet.kind === 'drop' || nextSet.kind === 'rp')) {
+      save(); render(); toast(pr ? '🏆 ' + pr : nextSet.kind === 'drop' ? '⬇️ Dégressive : enchaîne tout de suite' : '⏸ Rest-pause : 15 s');
+      if (nextSet.kind === 'rp') startTimer(15, 'Rest-pause', { kind: 'next', title: 'Rest-pause', text: 'Reprends la même charge', pr });
+      return;
+    }
+    const partner = ex.superset ? S.active.exercises[ei + 1] : (ei > 0 && S.active.exercises[ei - 1].superset ? null : null);
+    if (partner && partner.sets.some(x => !x.done)) {
+      save(); render(); toast((pr ? '🏆 ' + pr + ' · ' : '') + `⛓ Superset : enchaîne avec ${findExercise(S, partner.exId).name}`);
+      setTimeout(() => document.getElementById('ex' + (ei + 1))?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+      return;
+    }
+    const msg = restMessage(ei);
     msg.pr = pr;
     if (pr && !(+s.rest > 0)) toast('🏆 ' + pr);
     startTimer(+s.rest || 0, msg.text, msg);
@@ -705,7 +782,7 @@ const actions = {
     const input = el.parentElement.querySelector('input');
     let v = s[k] === '' ? num(input.placeholder) : +s[k];
     if (v === '' || isNaN(v)) v = 0;
-    const inc = k === 'kg' ? (+S.settings.kgButtonStep || 1) : 1;
+    const inc = k === 'kg' ? (+S.settings.kgButtonStep || 1) : (findExercise(S, ex.exId).mode === 'time' ? 5 : 1);
     v = Math.max(0, +(v + d * inc).toFixed(2));
     s[k] = v; input.value = String(v);
     save();
@@ -725,6 +802,15 @@ const actions = {
     save(); toast('Mesure enregistrée ✔'); render();
   },
   mDel(el) { if (confirm('Supprimer cette mesure ?')) { S.measures = S.measures.filter(m => m.id !== el.dataset.id); save(); render(); } },
+  setKind(el) {
+    const s = S.active.exercises[+el.dataset.ei].sets[+el.dataset.si];
+    const order = ['normal', 'drop', 'rp'];
+    s.kind = order[(order.indexOf(s.kind || 'normal') + 1) % order.length];
+    if (s.kind !== 'normal') s.rest = 0; else s.rest = s.target.rest;
+    toast(s.kind === 'drop' ? 'Série dégressive' : s.kind === 'rp' ? 'Série rest-pause' : 'Série normale');
+    save(); render();
+  },
+  exSuper(el) { const ex = S.active.exercises[+el.dataset.ei]; ex.superset = !ex.superset; save(); render(); },
   jump(el) { document.getElementById('ex' + el.dataset.ei)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
   exSwap(el) {
     const ei = +el.dataset.ei, ex = S.active.exercises[ei];
@@ -778,7 +864,10 @@ const actions = {
     if (!confirm(`Terminer la séance (${n} séries de travail validées) ?`)) return;
     A.end = A.backfill ? A.backfill.end : new Date().toISOString();
     delete A.timer; delete A.backfill;
+    const before = trophyLevels(S);
     S.sessions.push(A); S.active = null;
+    const after = computeTrophies(S);
+    A.newTrophies = after.filter(t => t.level > (before[t.id] || 0)).map(t => ({ id: t.id, level: t.level }));
     save(); releaseAwake();
     document.getElementById('alarm').hidden = true;
     go('#/summary/' + A.id);
@@ -823,6 +912,7 @@ const actions = {
   pickClose() { closePicker(); },
 
   // Corps
+  async bodyTap(el, e) { const m = await muscleAt(el, e.clientX, e.clientY); if (m === null && !ui.selMuscle) return; ui.selMuscle = m && ui.selMuscle !== m ? m : null; if (!location.hash.startsWith('#/body')) go('#/body'); else { render(); document.querySelector('.card.hl')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } },
   muscle(el) { const m = el.dataset.m || null; ui.selMuscle = ui.selMuscle === m ? null : m; if (!location.hash.startsWith('#/body')) go('#/body'); else render(); },
   bodyRange(el) { ui.bodyRange = el.dataset.v; render(); },
 
@@ -840,10 +930,10 @@ const actions = {
     const id = el.dataset.id;
     if (id === 'new') {
       let nid = 'perso-' + slug(name); while (allExercises(S).some(e => e.id === nid)) nid += '-2';
-      S.customExercises.push({ id: nid, name, equip: fd.get('equip'), primary, secondary, custom: true });
+      S.customExercises.push({ id: nid, name, equip: fd.get('equip'), mode: fd.get('mode'), primary, secondary, custom: true });
       save(); go('#/exercise/' + nid);
     } else {
-      Object.assign(S.customExercises.find(x => x.id === id), { name, equip: fd.get('equip'), primary, secondary });
+      Object.assign(S.customExercises.find(x => x.id === id), { name, equip: fd.get('equip'), mode: fd.get('mode'), primary, secondary });
       save(); go('#/exercise/' + id);
     }
   },
@@ -903,7 +993,7 @@ document.addEventListener('click', e => {
   const el = e.target.closest('[data-a]');
   if (!el) return;
   const fn = actions[el.dataset.a];
-  if (fn) { if (el.tagName !== 'A') e.preventDefault(); fn(el); }
+  if (fn) { if (el.tagName !== 'A') e.preventDefault(); fn(el, e); }
 });
 
 // ------------------------------------------------------------------ Saisie
