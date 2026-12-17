@@ -1,0 +1,274 @@
+import { findExercise, MUSCLES } from './store.js';
+import { EQUIPMENT } from './exercises.js';
+
+export const SLOTS = { matin: 'Matin', midi: 'Midi', aprem: 'Après-midi', soir: 'Soir' };
+export const CHECKIN = [
+  ['energie', 'Énergie'],
+  ['sommeil', 'Sommeil'],
+  ['stress', 'Stress (5 = détendu)'],
+  ['courbatures', 'Courbatures (5 = aucune)'],
+  ['motivation', 'Motivation'],
+];
+
+export function slotOf(date) {
+  const h = new Date(date).getHours();
+  if (h < 11) return 'matin';
+  if (h < 15) return 'midi';
+  if (h < 18) return 'aprem';
+  return 'soir';
+}
+
+export const fmtKg = v => (v == null || v === '' || isNaN(v)) ? '–' : (+v).toLocaleString('fr-FR', { maximumFractionDigits: 2 });
+export const fmtDate = d => new Date(d).toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit', year: '2-digit' });
+export const fmtTime = d => new Date(d).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+export const fmtDur = ms => { const m = Math.round(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}` : `${m} min`; };
+export const fmtRest = s => s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s} s`;
+
+export function checkinScore(c) {
+  if (!c) return null;
+  const v = CHECKIN.map(([k]) => c[k]).filter(x => x != null);
+  return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+}
+
+export const doneWork = ex => ex.sets.filter(s => s.done && s.type !== 'warmup');
+
+export function finishedSessions(S) {
+  return S.sessions.filter(s => s.end).sort((a, b) => new Date(b.start) - new Date(a.start));
+}
+
+export function weekBounds(S, offset = 0) {
+  const now = new Date();
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const ws = S.settings.weekStart ?? 1;
+  const diff = (d.getDay() - ws + 7) % 7;
+  d.setDate(d.getDate() - diff + offset * 7);
+  const end = new Date(d); end.setDate(end.getDate() + 7);
+  return [d, end];
+}
+
+// Séries par muscle dans l'intervalle [from, to[
+export function volume(S, from, to, includeActive = true) {
+  const vol = {}, detail = {};
+  for (const m in MUSCLES) { vol[m] = 0; detail[m] = {}; }
+  const w2 = S.settings.secondaryWeight || 0;
+  const list = [...S.sessions.filter(s => s.end)];
+  if (includeActive && S.active) list.push(S.active);
+  for (const s of list) {
+    const t = new Date(s.start);
+    if (t < from || t >= to) continue;
+    for (const ex of s.exercises) {
+      const n = doneWork(ex).length;
+      if (!n) continue;
+      const e = findExercise(S, ex.exId);
+      for (const m of e.primary) { vol[m] += n; detail[m][e.name] = (detail[m][e.name] || 0) + n; }
+      if (w2) for (const m of e.secondary) { vol[m] += n * w2; detail[m][e.name] = (detail[m][e.name] || 0) + n * w2; }
+    }
+  }
+  return { vol, detail };
+}
+
+export function muscleState(S, vol) {
+  const st = {};
+  for (const m in MUSCLES) {
+    const [target, max] = S.settings.targets[m] || [0, 10];
+    const v = vol[m] || 0;
+    const ref = target > 0 ? target : Math.max(1, max / 2);
+    st[m] = { v, target, max, ratio: v / ref, over: v > max };
+  }
+  return st;
+}
+
+export function statusOf({ v, target, max }) {
+  if (v > max) return ['over', 'Trop'];
+  if (target > 0 && v >= target) return ['ok', 'Objectif atteint'];
+  if (target > 0) return ['under', `Encore ${fmtKg(target - v)}`];
+  return ['none', v ? 'Indirect' : '—'];
+}
+
+// Programme suivant dans la rotation
+export function nextProgram(S) {
+  const rot = S.programs.filter(p => p.rotation);
+  if (!rot.length) return S.programs[0] || null;
+  const last = finishedSessions(S).find(s => rot.some(p => p.id === s.programId));
+  if (!last) return rot[0];
+  const i = rot.findIndex(p => p.id === last.programId);
+  return rot[(i + 1) % rot.length];
+}
+
+// Avertissement 48 h : muscles principaux du programme travaillés il y a moins de 48 h
+export function recoveryWarnings(S, program) {
+  if (!program) return [];
+  const muscles = new Set();
+  for (const pe of program.exercises) if (!pe.optional) findExercise(S, pe.exId).primary.forEach(m => muscles.add(m));
+  const now = Date.now(), out = new Map();
+  for (const s of finishedSessions(S)) {
+    const age = now - new Date(s.end).getTime();
+    if (age > 48 * 3600e3) break;
+    for (const ex of s.exercises) {
+      if (!doneWork(ex).length) continue;
+      for (const m of findExercise(S, ex.exId).primary) if (muscles.has(m) && !out.has(m)) out.set(m, age);
+    }
+  }
+  return [...out].map(([m, age]) => `${MUSCLES[m]} travaillés il y a ${Math.round(age / 3600e3)} h`);
+}
+
+export function lastPerf(S, exId, excludeId) {
+  for (const s of finishedSessions(S)) {
+    if (s.id === excludeId) continue;
+    const ex = s.exercises.find(e => e.exId === exId);
+    if (ex && doneWork(ex).length) return { session: s, sets: doneWork(ex) };
+  }
+  return null;
+}
+
+function roundStep(v, step, mode) {
+  const f = mode === 'up' ? Math.ceil : mode === 'down' ? Math.floor : Math.round;
+  return +(f(v / step - 1e-9) * step).toFixed(2);
+}
+
+export const e1rm = (kg, reps) => kg > 0 && reps > 0 ? kg * (1 + reps / 30) : 0;
+
+// Conseil pour la série de travail n° idx (0-based)
+export function recommend(S, exId, idx, target, session) {
+  const lo = target.repsMin, hi = target.repsMax, rpe = target.rpe || 8;
+  const step = S.settings.step || 0.25;
+  const lp = lastPerf(S, exId, session?.id);
+  const low = (checkinScore(session?.checkin) ?? 3) <= 2;
+  if (!lp) return { kg: null, reps: lo, repsTxt: `${lo}-${hi}`, why: `Première fois : trouve une charge pour ${lo}-${hi} reps à RPE ${rpe}.` };
+  const sets = lp.sets;
+  const ref = sets[Math.min(idx, sets.length - 1)];
+  const refKg = +ref.kg || 0, refReps = +ref.reps || 0, refRpe = ref.rpe === '' || ref.rpe == null ? null : +ref.rpe;
+  const allTop = sets.every(s => +s.reps >= hi);
+  let kg = refKg, reps, repsTxt, why;
+  if (allTop && (refRpe == null || refRpe <= 9) && !low) {
+    if (refKg > 0) {
+      const jump = refRpe != null && refRpe <= 6.5 ? 0.05 : 0.025;
+      kg = roundStep(refKg * (1 + jump), step, 'up');
+      if (kg <= refKg) kg = +(refKg + step).toFixed(2);
+      reps = lo; repsTxt = `${lo}-${Math.min(hi, lo + 2)}`;
+      why = `Haut de fourchette atteint sur toutes les séries → +${fmtKg(kg - refKg)} kg.`;
+    } else {
+      reps = refReps + 1; repsTxt = `${reps}`;
+      why = 'Haut de fourchette atteint → ajoute une rep ou du lest.';
+    }
+  } else if (refReps < lo) {
+    if (refReps < lo - 2 && refKg > 0) {
+      kg = roundStep(refKg * 0.95, step, 'down');
+      why = 'Bien sous la fourchette la dernière fois → −5 %.';
+    } else why = 'Sous la fourchette la dernière fois → même charge, vise le bas de fourchette.';
+    reps = lo; repsTxt = `${lo}`;
+  } else if (refRpe != null && refRpe >= 9.5) {
+    reps = refReps; repsTxt = `${reps}`;
+    why = 'Proche de l\'échec la dernière fois → même charge, mêmes reps.';
+  } else {
+    reps = Math.min(hi, refReps + 1); repsTxt = `${reps}`;
+    why = `Même charge, +1 rep (dernière fois ${fmtKg(refKg)} × ${refReps}${refRpe != null ? ' @' + refRpe : ''}).`;
+  }
+  if (low) why += ' Forme basse aujourd\'hui : reste prudent.';
+  return { kg: refKg > 0 ? kg : (refKg === 0 ? 0 : null), reps, repsTxt, why, ref };
+}
+
+export function warmupRec(S, rec) {
+  if (!rec?.kg) return { kg: null, reps: 10, why: 'Échauffement : environ 60 % de ta charge de travail.' };
+  return { kg: roundStep(rec.kg * 0.6, S.settings.step || 0.25, 'round'), reps: 10, why: 'Échauffement à ~60 %.' };
+}
+
+export function sessionStats(S, s) {
+  let sets = 0, tonnage = 0;
+  for (const ex of s.exercises) for (const st of doneWork(ex)) { sets++; tonnage += (+st.kg || 0) * (+st.reps || 0); }
+  return { sets, tonnage, dur: s.end ? new Date(s.end) - new Date(s.start) : Date.now() - new Date(s.start) };
+}
+
+// ---------- Récapitulatif texte pour analyse ----------
+export function recapText(S, from, to, label) {
+  const sessions = finishedSessions(S).filter(s => new Date(s.start) >= from && new Date(s.start) < to).reverse();
+  const L = [];
+  const GOALS = { recomposition: 'Recomposition', masse: 'Prise de masse', seche: 'Sèche', force: 'Force' };
+  L.push(`RÉCAP MUSCULATION — ${label}`);
+  L.push(`Période : ${from.toLocaleDateString('fr-FR')} → ${new Date(to - 1).toLocaleDateString('fr-FR')}`);
+  L.push(`Objectif : ${GOALS[S.settings.goal] || S.settings.goal} · pas de charge ${fmtKg(S.settings.step)} kg · séries indirectes comptées ×${S.settings.secondaryWeight}`);
+  L.push(`Séances terminées : ${sessions.length}`);
+  if (!sessions.length) return L.join('\n');
+
+  // Par créneau
+  L.push('', '== PAR CRÉNEAU HORAIRE ==');
+  const perfIdx = performanceIndex(S, sessions);
+  for (const k in SLOTS) {
+    const ss = sessions.filter(s => (s.slot || slotOf(s.start)) === k);
+    if (!ss.length) continue;
+    const ci = avg(ss.map(s => checkinScore(s.checkin)));
+    const pi = avg(ss.map(s => perfIdx[s.id]));
+    const dur = avg(ss.map(s => sessionStats(S, s).dur / 60000));
+    L.push(`${SLOTS[k]} : ${ss.length} séance(s) · forme moy. ${ci != null ? ci.toFixed(1) + '/5' : '–'} · perf relative ${pi != null ? Math.round(pi * 100) + ' %' : '–'} · durée moy. ${dur != null ? Math.round(dur) + ' min' : '–'}`);
+  }
+  L.push('(perf relative = 1RM estimé de chaque exercice comparé à sa moyenne sur la période)');
+
+  // Volume par semaine
+  L.push('', '== SÉRIES DIRECTES PAR MUSCLE ET PAR SEMAINE (cible) ==');
+  const weeks = [];
+  let [ws] = weekBounds(S, 0);
+  while (ws > from) ws = new Date(ws.getFullYear(), ws.getMonth(), ws.getDate() - 7);
+  for (let w = new Date(ws); w < to; w = new Date(w.getFullYear(), w.getMonth(), w.getDate() + 7)) weeks.push(w);
+  const vols = weeks.map(w => volume(S, w, new Date(w.getFullYear(), w.getMonth(), w.getDate() + 7), false).vol);
+  L.push(`Semaines : ${weeks.map(w => w.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })).join(' | ')}`);
+  for (const m in MUSCLES) {
+    if (vols.every(v => !v[m]) && !(S.settings.targets[m]?.[0])) continue;
+    L.push(`${MUSCLES[m]} (cible ${S.settings.targets[m]?.[0] ?? 0}, max ${S.settings.targets[m]?.[1] ?? '–'}) : ${vols.map(v => fmtKg(v[m])).join(' | ')}`);
+  }
+
+  // Progression par exercice
+  L.push('', '== PROGRESSION PAR EXERCICE (meilleure série, 1RM estimé Epley) ==');
+  const byEx = {};
+  for (const s of sessions) for (const ex of s.exercises) {
+    const w = doneWork(ex); if (!w.length) continue;
+    const best = w.reduce((b, x) => e1rm(+x.kg, +x.reps) > e1rm(+b.kg, +b.reps) ? x : b, w[0]);
+    (byEx[ex.exId] ||= []).push({ d: s.start, best, e: e1rm(+best.kg, +best.reps), n: w.length });
+  }
+  for (const id in byEx) {
+    const a = byEx[id], f = a[0], l = a[a.length - 1];
+    const delta = f.e && l.e ? ` (${l.e >= f.e ? '+' : ''}${((l.e / f.e - 1) * 100).toFixed(1)} %)` : '';
+    L.push(`${findExercise(S, id).name} : ${a.length} séance(s) · ${fmtKg(f.best.kg)}×${f.best.reps} → ${fmtKg(l.best.kg)}×${l.best.reps}${delta}`);
+  }
+
+  // Détail des séances
+  L.push('', '== DÉTAIL DES SÉANCES ==');
+  for (const s of sessions) {
+    const st = sessionStats(S, s);
+    const c = s.checkin || {};
+    L.push('', `--- ${fmtDate(s.start)} ${fmtTime(s.start)}–${fmtTime(s.end)} (${SLOTS[s.slot || slotOf(s.start)]}, ${fmtDur(st.dur)}) · ${s.programName}`);
+    L.push(`Forme : ${CHECKIN.map(([k, n]) => `${n.split(' ')[0]} ${c[k] ?? '–'}`).join(', ')}${c.note ? ' · « ' + c.note + ' »' : ''}`);
+    for (const ex of s.exercises) {
+      const done = ex.sets.filter(x => x.done);
+      if (!done.length) { L.push(`• ${findExercise(S, ex.exId).name} : non fait`); continue; }
+      const parts = done.map(x => `${x.type === 'warmup' ? 'É ' : ''}${fmtKg(x.kg)}×${x.reps}${x.rpe !== '' && x.rpe != null ? '@' + x.rpe : ''}${x.restTaken ? ' r' + x.restTaken + 's' : ''}${x.note ? ' (' + x.note + ')' : ''}`);
+      const tgt = ex.sets.find(x => x.type !== 'warmup')?.target;
+      L.push(`• ${findExercise(S, ex.exId).name}${tgt ? ` [cible ${ex.sets.filter(x => x.type !== 'warmup').length}×${tgt.repsMin}-${tgt.repsMax}]` : ''} : ${parts.join(', ')}${ex.note ? ' — ' + ex.note : ''}`);
+    }
+    if (s.note) L.push(`Note de séance : ${s.note}`);
+    L.push(`Total : ${st.sets} séries de travail, ${Math.round(st.tonnage)} kg soulevés`);
+  }
+  L.push('', 'Légende : kg×reps@RPE, rXXs = repos réellement pris, É = échauffement.');
+  return L.join('\n');
+}
+
+function avg(a) { const v = a.filter(x => x != null && !isNaN(x)); return v.length ? v.reduce((p, c) => p + c, 0) / v.length : null; }
+
+function performanceIndex(S, sessions) {
+  const per = {}; // exId -> [{sid, e}]
+  for (const s of sessions) for (const ex of s.exercises) {
+    const w = doneWork(ex); if (!w.length) continue;
+    const e = Math.max(...w.map(x => e1rm(+x.kg, +x.reps)));
+    if (e > 0) (per[ex.exId] ||= []).push({ sid: s.id, e });
+  }
+  const ratios = {};
+  for (const id in per) {
+    const m = avg(per[id].map(x => x.e));
+    if (per[id].length < 2) continue;
+    for (const x of per[id]) (ratios[x.sid] ||= []).push(x.e / m);
+  }
+  const out = {};
+  for (const sid in ratios) out[sid] = avg(ratios[sid]);
+  return out;
+}
+
+export { EQUIPMENT };

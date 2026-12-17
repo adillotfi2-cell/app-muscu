@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Muscu">
+  <meta name="theme-color" content="#0f1115">
+  <title>Muscu</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/app.css">
+  <script>window.APP_VERSION = '0.1.0';</script>
+</head>
+<body>
+  <main id="main"></main>
+
+  <a id="active-pill" href="#/session" hidden></a>
+
+  <div id="timer" hidden>
+    <div class="p"></div>
+    <div class="row sb">
+      <div><div class="t">0:00</div><div class="l small"></div></div>
+      <div class="tools">
+        <button data-a="timerAdd" data-v="-15">−15</button>
+        <button data-a="timerAdd" data-v="15">+15</button>
+        <button data-a="timerStop">Passer</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="alarm" hidden>
+    <div class="big">Repos terminé</div>
+    <div>Touche l'écran pour continuer</div>
+  </div>
+
+  <div id="modal" hidden></div>
+  <div id="toast" hidden></div>
+
+  <nav class="tabs">
+    <a href="#/" data-tab="home"><span>🏠</span>Accueil</a>
+    <a href="#/programs" data-tab="programs"><span>📝</span>Programmes</a>
+    <a href="#/body" data-tab="body"><span>🫀</span>Corps</a>
+    <a href="#/history" data-tab="history"><span>📅</span>Historique</a>
+    <a href="#/more" data-tab="more"><span>☰</span>Plus</a>
+  </nav>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
