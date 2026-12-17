@@ -89,6 +89,7 @@ function defaults() {
     settings: {
       goal: 'recomposition',
       step: 0.25,
+      kgButtonStep: 1,
       secondaryWeight: 0,
       autoWarmup: true,
       wakeLock: true,
