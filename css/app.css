@@ -365,3 +365,22 @@ main.anim > * { animation: rise .35s ease both; }
 main.anim > *:nth-child(2) { animation-delay: .04s; } main.anim > *:nth-child(3) { animation-delay: .08s; } main.anim > *:nth-child(4) { animation-delay: .12s; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* Check-in en jauges */
+.cig { margin: 14px 0 6px; }
+.cig .cv { font-family: 'Anton', Impact, sans-serif; font-weight: 400; font-size: 20px; letter-spacing: .5px; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.cbar { position: relative; height: 34px; border-radius: 12px; background: rgba(255,255,255,.06); border: 1px solid var(--line); overflow: hidden; touch-action: none; cursor: pointer; margin-top: 4px; }
+.cbar .cfill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--grad); box-shadow: 0 0 18px rgba(255,77,46,.45); border-radius: 11px 0 0 11px; transition: width .12s ease; }
+.cbar.drag .cfill { transition: none; }
+.cbar .cfill::after { content: ''; position: absolute; right: 0; top: 5px; bottom: 5px; width: 4px; border-radius: 2px; background: #fff; box-shadow: 0 0 8px #fff; }
+.cbar:not(.set) .cfill::after { display: none; }
+.cbar i { position: absolute; top: 9px; bottom: 9px; width: 1px; background: rgba(255,255,255,.18); pointer-events: none; }
+.cig .ends { margin: 3px 0 0; font-size: 11px; color: var(--mut); }
+.sx { grid-template-columns: 58px 112px 1fr; }
+.rstep { display: flex; align-items: center; justify-content: space-between; height: 34px; margin-top: 2px; background: rgba(255,255,255,.05); border: 1px solid var(--line); border-radius: 10px; }
+.rstep button { width: 32px; height: 100%; border: 0; background: none; color: var(--acc2); font-size: 18px; font-weight: 700; }
+.rstep b { font-size: 15px; color: var(--txt); text-transform: none; font-variant-numeric: tabular-nums; }
+.wrow { display: flex; gap: 8px; align-items: center; margin: 8px 0 6px; }
+.wrow .stepper.w { flex: 1; height: 52px; }
+.wrow .stepper.w input { font-family: 'Anton', Impact, sans-serif; font-weight: 400; font-size: 24px; letter-spacing: .5px; }
+.wrow .btn { height: 52px; min-width: 120px; }

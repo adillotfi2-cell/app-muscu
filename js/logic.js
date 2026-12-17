@@ -2,13 +2,16 @@ import { findExercise, MUSCLES } from './store.js';
 import { EQUIPMENT } from './exercises.js';
 
 export const SLOTS = { matin: 'Matin', midi: 'Midi', aprem: 'Après-midi', soir: 'Soir' };
+// [clé, nom, extrémité vide, extrémité pleine] — stockée de 1 (jauge vide) à 5 (jauge pleine)
 export const CHECKIN = [
-  ['energie', 'Énergie'],
-  ['sommeil', 'Sommeil'],
-  ['stress', 'Stress (5 = détendu)'],
-  ['courbatures', 'Courbatures (5 = aucune)'],
-  ['motivation', 'Motivation'],
+  ['energie', 'Énergie', 'à plat', 'à fond'],
+  ['sommeil', 'Sommeil', 'très mauvais', 'excellent'],
+  ['stress', 'Sérénité', 'très stressé', 'détendu'],
+  ['courbatures', 'Fraîcheur musculaire', 'pleins de courbatures', 'aucune courbature'],
+  ['motivation', 'Motivation', 'aucune', 'énorme'],
 ];
+export const ciPct = v => v == null ? null : Math.round((v - 1) / 4 * 100);
+export const fmtCi = v => v == null ? '–' : ciPct(v) + ' %';
 
 export function slotOf(date) {
   const h = new Date(date).getHours();
@@ -245,7 +248,7 @@ export function recapText(S, from, to, label) {
     const st = sessionStats(S, s);
     const c = s.checkin || {};
     L.push('', `--- ${fmtDate(s.start)} ${fmtTime(s.start)}–${fmtTime(s.end)} (${SLOTS[s.slot || slotOf(s.start)]}, ${fmtDur(st.dur)}) · ${s.programName}`);
-    L.push(`Forme : ${CHECKIN.map(([k, n]) => `${n.split(' ')[0]} ${c[k] ?? '–'}`).join(', ')}${c.note ? ' · « ' + c.note + ' »' : ''}`);
+    L.push(`Forme : ${CHECKIN.map(([k, n]) => `${n} ${fmtCi(c[k])}`).join(', ')}${c.note ? ' · « ' + c.note + ' »' : ''}`);
     for (const ex of s.exercises) {
       const done = ex.sets.filter(x => x.done);
       if (!done.length) { L.push(`• ${findExercise(S, ex.exId).name} : non fait`); continue; }

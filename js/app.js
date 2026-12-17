@@ -4,7 +4,7 @@ import { bodyHTML, paintBodies, muscleAt } from './body.js';
 import { computeTrophies, trophyLevels, weekStreak, TIERS } from './trophies.js';
 import { lineChart, radarChart } from './charts.js';
 import {
-  SLOTS, CHECKIN, slotOf, fmtKg, fmtDate, fmtTime, fmtDT, fmtDur, fmtRest, checkinScore, doneWork,
+  SLOTS, CHECKIN, ciPct, fmtCi, slotOf, fmtKg, fmtDate, fmtTime, fmtDT, fmtDur, fmtRest, checkinScore, doneWork,
   finishedSessions, weekBounds, volume, muscleState, statusOf, nextProgram, recoveryWarnings,
   lastPerf, recommend, warmupRec, sessionStats, recapText, e1rm,
 } from './logic.js';
@@ -84,6 +84,7 @@ function viewHome() {
     </div>
   </section>
   <div class="week">${days.map(x => `<div class="wd ${x.n ? 'done' : ''} ${x.today ? 'today' : ''}"><span>${x.d.toLocaleDateString('fr-FR', { weekday: 'narrow' })}</span><i>${x.n ? '✓' : x.d.getDate()}</i></div>`).join('')}</div>
+  ${weightCard()}
   ${ios && !isStandalone() ? `<div class="card info">📲 Pour installer l'app : bouton <b>Partager</b> de Safari → <b>Sur l'écran d'accueil</b>.</div>` : ''}
   ${S.active ? `<div class="card hl"><div class="row sb"><div><b>Séance en cours</b><div class="muted">${esc(S.active.programName)} · commencée le ${fmtDT(S.active.start)}</div></div><a class="btn" href="#/session">Reprendre</a></div></div>` : ''}
   ${!S.active && next ? `<div class="card next-card">
@@ -103,7 +104,7 @@ function viewHome() {
     <div class="kicker" style="margin-top:10px">EN RETARD SUR LA CIBLE</div>
     ${behind.map(([m, x]) => gauge(m, x)).join('')}
   </div>
-  ${measureDue() ? `<a class="card li-card info" href="#/measures">📏 <b>Mesures de la semaine</b><div class="muted small">Note ton poids et ton tour de taille au nombril.</div></a>` : ''}
+  ${waistDue() ? `<a class="card li-card info" href="#/measures">📏 <b>Tour de taille de la semaine</b><div class="muted small">Mesure-le au nombril, une fois par semaine.</div></a>` : ''}
   ${last ? `<a class="card li-card" href="#/history/${last.id}"><div class="kicker">DERNIÈRE SÉANCE</div>
     <b>${esc(last.programName)}</b><div class="muted">${fmtDT(last.start)} (${SLOTS[last.slot]}) · ${fmtDur(sessionStats(S, last).dur)} · ${sessionStats(S, last).sets} séries</div></a>` : ''}
   `;
@@ -147,8 +148,12 @@ function viewCheckin(pid) {
     <button class="btn sm ghost" data-a="bfCancel">Annuler la saisie passée</button></div>`
     : `<div class="card"><b>${esc(p.name)}</b><div class="muted">Nous sommes le ${fmtDT(new Date())} · créneau ${SLOTS[slotOf(new Date())]}</div></div>`}
   <div class="card">
-    <p class="muted">Comment te sens-tu ? (1 = très mal, 5 = au top)</p>
-    ${CHECKIN.map(([k, n]) => `<div class="ci"><span>${n}</span><div class="seg">${[1, 2, 3, 4, 5].map(v => `<button class="${c[k] === v ? 'on' : ''}" data-a="ci" data-k="${k}" data-v="${v}">${v}</button>`).join('')}</div></div>`).join('')}
+    <p class="muted">Comment te sens-tu ? Remplis chaque jauge en la touchant ou en glissant le doigt : vide = au plus bas, pleine = au top.</p>
+    ${CHECKIN.map(([k, n, lo, hi]) => `<div class="cig">
+      <div class="row sb"><span>${n}</span><b class="cv" id="cv-${k}">${c[k] != null ? ciPct(c[k]) + ' %' : 'à remplir'}</b></div>
+      <div class="cbar ${c[k] != null ? 'set' : ''}" data-ck="${k}"><div class="cfill" style="width:${c[k] != null ? ciPct(c[k]) : 0}%"></div><i style="left:25%"></i><i style="left:33.33%"></i><i style="left:50%"></i><i style="left:66.67%"></i><i style="left:75%"></i></div>
+      <div class="row sb ends"><span>${lo}</span><span>${hi}</span></div>
+    </div>`).join('')}
     <textarea data-f="ci.note" placeholder="Note (repas, douleur, contexte…)">${esc(c.note || '')}</textarea>
   </div>
   <button class="btn big" data-a="startSession" data-id="${p.id}">${bf ? 'Saisir la séance' : 'Démarrer la séance'}</button>`;
@@ -156,7 +161,29 @@ function viewCheckin(pid) {
 
 // ------------------------------------------------------------------ Séance
 function makeSet(type, target) {
-  return { type, target: { ...target }, kg: '', reps: '', rpe: '', rest: target.rest, note: '', done: false, doneAt: null, restTaken: null };
+  return { type, kind: target.kind || undefined, target: { ...target }, kg: '', reps: '', rpe: '', rest: target.rest, note: '', done: false, doneAt: null, restTaken: null };
+}
+// Les changements faits pendant la séance (séries ajoutées/retirées, repos, exercices, supersets, séries spéciales)
+// sont reportés dans le programme : la prochaine fois, la séance reprend telle quelle.
+function syncProgram(A) {
+  const p = S.programs.find(x => x.id === A.programId);
+  if (!p) return false;
+  const before = JSON.stringify(p.exercises);
+  const old = p.exercises;
+  p.exercises = A.exercises.map(ex => {
+    const works = ex.sets.filter(x => x.type !== 'warmup');
+    if (!works.length) return null;
+    const pe = old.find(o => o.exId === ex.exId) || { note: ex.pnote || '' };
+    return {
+      ...pe, exId: ex.exId, optional: !!ex.optional, superset: !!ex.superset,
+      sets: works.map(x => {
+        const t = { ...x.target, rest: x.rest === '' || x.rest == null ? x.target.rest : +x.rest };
+        if (x.kind && x.kind !== 'normal') t.kind = x.kind; else delete t.kind;
+        return t;
+      }),
+    };
+  }).filter(Boolean);
+  return JSON.stringify(p.exercises) !== before;
 }
 function sessionExercise(pe) {
   const sets = [];
@@ -236,13 +263,13 @@ function exerciseCard(ex, ei) {
           ${rec ? `<div class="rec" data-a="applyRec" data-ei="${ei}" data-si="${si}">💡 <b>${rec.kg != null ? fmtKg(rec.kg) + ' kg × ' : ''}${rec.repsTxt || rec.reps}</b> — ${esc(rec.why)} <u>Appliquer</u></div>` : ''}
           <div class="sx">
             <label>RPE<input inputmode="decimal" data-f="set.rpe" data-ei="${ei}" data-si="${si}" value="${esc(s.rpe)}" placeholder="${s.target.rpe ?? ''}"></label>
-            <label>Repos s<input inputmode="numeric" data-f="set.rest" data-ei="${ei}" data-si="${si}" value="${esc(s.rest)}"></label>
+            <label>Repos<span class="rstep"><button data-a="restStep" data-d="-15" data-ei="${ei}" data-si="${si}">−</button><b>${fmtRest(+s.rest || 0)}</b><button data-a="restStep" data-d="15" data-ei="${ei}" data-si="${si}">+</button></span></label>
             <input class="note" data-f="set.note" data-ei="${ei}" data-si="${si}" value="${esc(s.note)}" placeholder="Note série ${label}">
           </div>
         </div>`;
       }).join('')}
     </div>
-    <div class="row"><button class="btn sm ghost" data-a="addSet" data-ei="${ei}">+ Série</button><button class="btn sm ghost" data-a="addWarm" data-ei="${ei}">+ Échauffement</button><button class="btn sm ghost" data-a="delSet" data-ei="${ei}">− Série</button></div>
+    <div class="row"><button class="btn sm ghost" data-a="addSet" data-ei="${ei}">+ Série</button><button class="btn sm ghost" data-a="delSet" data-ei="${ei}">− Série</button></div>
     <textarea class="small" data-f="ex.note" data-ei="${ei}" placeholder="Note exercice">${esc(ex.note)}</textarea>
   </div>`;
 }
@@ -497,7 +524,7 @@ function viewSessionDetail(id) {
   <div class="card"><b>${esc(s.programName)}</b>
     <div class="muted">${fmtDT(s.start)} → ${fmtTime(s.end)} · ${SLOTS[s.slot]} · ${fmtDur(st.dur)}</div>
     <div class="muted small">${st.sets} séries de travail · ${Math.round(st.tonnage)} kg soulevés</div>
-    <div class="small">${CHECKIN.map(([k, n]) => `${n.split(' ')[0]} <b>${c[k] ?? '–'}</b>`).join(' · ')}</div>
+    <div class="small">${CHECKIN.map(([k, n]) => `${n} <b>${fmtCi(c[k])}</b>`).join(' · ')}</div>
     ${c.note ? `<div class="pnote">${esc(c.note)}</div>` : ''}
   </div>
   ${s.exercises.map(ex => { const e = findExercise(S, ex.exId); const d = ex.sets.filter(x => x.done); return `<div class="card">
@@ -538,6 +565,7 @@ function viewSummary(id) {
     <div class="stat"><b>${prs.length}</b><span>record(s)</span></div>
   </div>
   ${(s.newTrophies || []).length ? `<a class="card trophy-new" href="#/trophies">${s.newTrophies.map(n => { const t = computeTrophies(S).find(x => x.id === n.id); return t ? `<div class="tn"><span class="medal" style="--c:${TIERS[n.level - 1].color}">${t.icon}</span><div><b>Trophée ${esc(t.name)} — ${TIERS[n.level - 1].name}</b><div class="muted small">${t.steps[n.level - 1]} ${esc(t.unit)}</div></div></div>` : ''; }).join('')}</a>` : ''}
+  ${s.programUpdated ? `<div class="card info small">🔁 Tes changements (séries, repos, exercices) sont enregistrés dans <b>${esc(s.programName.split(' — ')[0])}</b> : la prochaine fois, la séance reprendra comme ça.</div>` : ''}
   ${prs.length ? `<div class="card prcard"><b>🏆 Records battus</b>${prs.map(p => `<div class="small">${esc(p)}</div>`).join('')}</div>` : ''}
   <div class="card bodycard"><div class="muted small">MUSCLES TRAVAILLÉS</div>${bodyHTML(state, null)}
     ${Object.entries(vol).sort((a, b) => b[1] - a[1]).map(([m, n]) => `<span class="tag">${MUSCLES[m]} · ${n}</span>`).join(' ')}</div>
@@ -547,9 +575,29 @@ function viewSummary(id) {
 }
 
 // ------------------------------------------------------------------ Mesures
-function measureDue() {
-  const last = (S.measures || []).map(m => new Date(m.date)).sort((a, b) => b - a)[0];
+function waistDue() {
+  const last = (S.measures || []).filter(m => m.waist).map(m => new Date(m.date)).sort((a, b) => b - a)[0];
   return !last || Date.now() - last > 7 * 864e5;
+}
+const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
+// Pesée du jour (le matin) : une valeur par jour, modifiable
+function weightCard() {
+  const ws = (S.measures || []).filter(m => m.weight).sort((a, b) => new Date(b.date) - new Date(a.date));
+  const today = ws.find(m => sameDay(m.date, Date.now()));
+  const avg = (from, to) => { const v = ws.filter(m => { const d = Date.now() - new Date(m.date); return d >= from * 864e5 && d < to * 864e5; }).map(m => +m.weight); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  const a7 = avg(0, 7), p7 = avg(7, 14);
+  const trend = a7 != null && p7 != null ? a7 - p7 : null;
+  const pts = ws.filter(m => Date.now() - new Date(m.date) < 30 * 864e5).map(m => ({ x: m.date, y: +m.weight }));
+  return `<div class="card wcard">
+    <div class="row sb"><div class="kicker">POIDS DU JOUR</div><a href="#/measures" class="small">Courbe →</a></div>
+    <div class="wrow">
+      <div class="stepper w"><button data-a="wStep" data-d="-0.1">−</button><input id="wday" inputmode="decimal" value="${today ? fmtKg(today.weight) : ''}" placeholder="${ws[0] ? fmtKg(ws[0].weight) : 'kg'}"><button data-a="wStep" data-d="0.1">+</button><span class="u">kg</span></div>
+      <button class="btn ${today ? 'ghost' : ''}" data-a="wSave">${today ? 'Modifier' : 'Enregistrer'}</button>
+    </div>
+    ${today ? `<div class="muted small">✔ Pesée enregistrée aujourd'hui : <b>${fmtKg(today.weight)} kg</b></div>` : '<div class="muted small">Pèse-toi le matin, à jeun, après être allé aux toilettes.</div>'}
+    ${a7 != null ? `<div class="small" style="margin-top:6px">Moyenne 7 jours : <b>${fmtKg(Math.round(a7 * 10) / 10)} kg</b>${trend != null ? ` · <span class="muted">${trend >= 0 ? '+' : ''}${fmtKg(Math.round(trend * 10) / 10)} kg vs semaine d'avant</span>` : ''}</div>` : ''}
+    ${pts.length >= 3 ? lineChart(pts, { unit: 'kg', color: '#5aa9ff', neutral: true, height: 90 }) : ''}
+  </div>`;
 }
 function viewMeasures() {
   const ms = [...(S.measures || [])].sort((a, b) => new Date(b.date) - new Date(a.date));
@@ -787,12 +835,34 @@ const actions = {
     s[k] = v; input.value = String(v);
     save();
   },
+  restStep(el) {
+    // s'applique à cette série et aux suivantes pas encore faites du même exercice
+    const ex = S.active.exercises[+el.dataset.ei], si = +el.dataset.si;
+    const v = Math.max(0, (+ex.sets[si].rest || 0) + +el.dataset.d);
+    ex.sets.forEach((x, i) => { if (i === si || (i > si && !x.done && x.type !== 'warmup')) x.rest = v; });
+    document.querySelectorAll(`[data-a=restStep][data-ei="${el.dataset.ei}"][data-d="15"]`).forEach(b => { const s = ex.sets[+b.dataset.si]; b.parentElement.querySelector('b').textContent = fmtRest(+s.rest || 0); });
+    save();
+  },
   back() { if (history.length > 1) history.back(); else go('#/'); },
   exMetric(el) { ui.exMetric = el.dataset.v; render(); },
   calMove(el) { ui.calMonth = Math.min(0, ui.calMonth + +el.dataset.v); ui.calDay = null; render(); },
   calDay(el) { const d = new Date(el.dataset.d); const k = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; ui.calDay = ui.calDay === k ? null : k; render(); },
   backfill(el) { ui.backfill = { date: el.dataset.d, start: '18:00', end: '19:15' }; ui.checkin = {}; go('#/checkin/' + el.dataset.pid); },
   bfCancel() { ui.backfill = null; go('#/history'); },
+  wStep(el) {
+    const i = document.getElementById('wday');
+    const v = num(i.value) === '' ? num(i.placeholder) : num(i.value);
+    if (v === '') return;
+    i.value = fmtKg(Math.round((v + +el.dataset.d) * 10) / 10);
+  },
+  wSave() {
+    const v = num(document.getElementById('wday').value);
+    if (v === '' || v < 30 || v > 300) return toast('Indique ton poids en kg');
+    const ms = (S.measures ||= []);
+    const t = ms.find(m => m.weight && sameDay(m.date, Date.now()));
+    if (t) t.weight = v; else ms.push({ id: uid(), date: new Date().toISOString(), weight: v, waist: '', note: '' });
+    save(); toast('Poids du jour enregistré ✔'); render();
+  },
   mSave() {
     const fd = new FormData(document.getElementById('mform'));
     const weight = num(fd.get('weight')), waist = num(fd.get('waist'));
@@ -834,7 +904,7 @@ const actions = {
   addSet(el) {
     const ex = S.active.exercises[+el.dataset.ei];
     const lastW = [...ex.sets].reverse().find(x => x.type !== 'warmup');
-    ex.sets.push(makeSet('work', lastW?.target || { repsMin: 8, repsMax: 12, rest: 105, rpe: 8, note: '' }));
+    ex.sets.push(makeSet('work', lastW ? { ...lastW.target, rest: lastW.rest === '' ? lastW.target.rest : +lastW.rest } : { repsMin: 8, repsMax: 12, rest: 105, rpe: 8, note: '' }));
     save(); render();
   },
   addWarm(el) {
@@ -864,6 +934,7 @@ const actions = {
     if (!confirm(`Terminer la séance (${n} séries de travail validées) ?`)) return;
     A.end = A.backfill ? A.backfill.end : new Date().toISOString();
     delete A.timer; delete A.backfill;
+    A.programUpdated = syncProgram(A);
     const before = trophyLevels(S);
     S.sessions.push(A); S.active = null;
     const after = computeTrophies(S);
@@ -995,6 +1066,28 @@ document.addEventListener('click', e => {
   const fn = actions[el.dataset.a];
   if (fn) { if (el.tagName !== 'A') e.preventDefault(); fn(el, e); }
 });
+
+// ------------------------------------------------------------------ Jauges du check-in (toucher ou glisser)
+let ciDrag = null;
+function ciSet(bar, x) {
+  const r = bar.getBoundingClientRect();
+  let p = Math.max(0, Math.min(1, (x - r.left) / r.width));
+  // aimante sur les quarts et les tiers, sinon par pas de 5 %
+  const snaps = [0, .25, 1 / 3, .5, 2 / 3, .75, 1].find(sv => Math.abs(sv - p) < .025);
+  p = snaps ?? Math.round(p * 20) / 20;
+  const k = bar.dataset.ck;
+  ui.checkin[k] = Math.round((1 + 4 * p) * 1000) / 1000;
+  bar.classList.add('set');
+  bar.querySelector('.cfill').style.width = p * 100 + '%';
+  const cv = document.getElementById('cv-' + k); if (cv) cv.textContent = Math.round(p * 100) + ' %';
+}
+document.addEventListener('pointerdown', e => {
+  const bar = e.target.closest('.cbar'); if (!bar) return;
+  ciDrag = bar; bar.setPointerCapture?.(e.pointerId); bar.classList.add('drag'); ciSet(bar, e.clientX); e.preventDefault();
+});
+document.addEventListener('pointermove', e => { if (ciDrag) ciSet(ciDrag, e.clientX); });
+const ciEnd = () => { if (ciDrag) ciDrag.classList.remove('drag'); ciDrag = null; };
+document.addEventListener('pointerup', ciEnd); document.addEventListener('pointercancel', ciEnd);
 
 // ------------------------------------------------------------------ Saisie
 function onField(e) {

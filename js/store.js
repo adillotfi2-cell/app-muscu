@@ -91,7 +91,7 @@ function defaults() {
       step: 0.25,
       kgButtonStep: 1,
       secondaryWeight: 0,
-      autoWarmup: true,
+      autoWarmup: false,
       wakeLock: true,
       notifications: false,
       weekStart: 1,
@@ -113,6 +113,8 @@ export function load() {
       const d = defaults();
       s.settings = { ...d.settings, ...s.settings, targets: { ...d.settings.targets, ...(s.settings?.targets || {}) } };
       s.programs ||= []; s.customExercises ||= []; s.sessions ||= []; s.measures ||= [];
+      // v0.5.1 : plus d'échauffement automatique (demande d'Adil)
+      if (!s.mig051) { s.settings.autoWarmup = false; s.mig051 = true; }
       return s;
     }
   } catch (e) { console.error(e); }
