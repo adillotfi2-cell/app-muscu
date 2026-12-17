@@ -1,6 +1,8 @@
 import { load, persist, resetAll, uid, allExercises, findExercise, MUSCLES, MAX_PROGRAMS } from './store.js';
 import { EQUIPMENT, slug } from './exercises.js';
 import { bodyHTML, paintBodies, muscleAt } from './body.js';
+import { MEASURES, GENERAL_RULES, analyse, bfCategory, whtrCategory, isFull, monthlyDue } from './measures.js';
+import { POSES, PHOTO_RULES, addPhoto, delPhoto, listPhotos, toJpeg, fileToJpeg, startCam, stopCam } from './photos.js';
 import { computeTrophies, trophyLevels, weekStreak, TIERS } from './trophies.js';
 import { lineChart, radarChart } from './charts.js';
 import {
@@ -28,7 +30,7 @@ const isStandalone = () => window.navigator.standalone || matchMedia('(display-m
 const routes = {
   '': viewHome, checkin: viewCheckin, session: viewSession, programs: viewPrograms, program: viewProgram,
   body: viewBody, history: viewHistory, library: viewLibrary, exercise: viewExercise, 'exercise-edit': viewExerciseEdit,
-  recap: viewRecap, settings: viewSettings, more: viewMore, summary: viewSummary, measures: viewMeasures, trophies: viewTrophies,
+  recap: viewRecap, settings: viewSettings, more: viewMore, summary: viewSummary, measures: viewMeasures, trophies: viewTrophies, photos: viewPhotos, 'photo-cam': viewPhotoCam,
 };
 
 function render() {
@@ -43,13 +45,16 @@ function render() {
   if (S.active) pill.textContent = `● Séance en cours — ${S.active.programName.split(' — ')[0]}`;
   if (r === 'library') renderLibList();
   paintBodies(main);
+  if (r !== 'photo-cam') stopCam();
+  if (r === 'photos') fillPhotos();
+  if (r === 'photo-cam') initCam(arg || 'face');
   updateTimer();
 }
 function tabOf(r) {
   if (['', 'checkin', 'session'].includes(r)) return 'home';
   if (['programs', 'program'].includes(r)) return 'programs';
   if (r === 'body') return 'body';
-  if (r === 'trophies') return 'more';
+  if (['trophies', 'photos', 'photo-cam', 'measures'].includes(r)) return 'more';
   if (r === 'history' || r === 'summary') return 'history';
   return 'more';
 }
@@ -104,7 +109,7 @@ function viewHome() {
     <div class="kicker" style="margin-top:10px">EN RETARD SUR LA CIBLE</div>
     ${behind.map(([m, x]) => gauge(m, x)).join('')}
   </div>
-  ${waistDue() ? `<a class="card li-card info" href="#/measures">📏 <b>Tour de taille de la semaine</b><div class="muted small">Mesure-le au nombril, une fois par semaine.</div></a>` : ''}
+  ${monthlyDue(S) ? `<a class="card li-card hl" href="#/measures">📏 <b>Mensurations du mois</b><div class="muted small">10 tours à mesurer avec la méthode pour chacun, ton taux de masse grasse estimé, puis tes 3 photos (face, profil, dos).</div></a>` : ''}
   ${last ? `<a class="card li-card" href="#/history/${last.id}"><div class="kicker">DERNIÈRE SÉANCE</div>
     <b>${esc(last.programName)}</b><div class="muted">${fmtDT(last.start)} (${SLOTS[last.slot]}) · ${fmtDur(sessionStats(S, last).dur)} · ${sessionStats(S, last).sets} séries</div></a>` : ''}
   `;
@@ -356,11 +361,11 @@ function fireAlarm() {
   al.hidden = false;
   notify('Repos terminé 💪', t.msg ? `${t.msg.title}. ${t.msg.text}` : t.label);
 }
-async function notify(title, body) {
+async function notify(title, body, tag = 'rest') {
   if (!S.settings.notifications || !('Notification' in window) || Notification.permission !== 'granted') return;
   try {
     const reg = await navigator.serviceWorker?.ready;
-    if (reg) reg.showNotification(title, { body, tag: 'rest', renotify: true, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' });
+    if (reg) reg.showNotification(title, { body, tag, renotify: true, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' });
     else new Notification(title, { body });
   } catch (e) { console.warn(e); }
 }
@@ -575,10 +580,6 @@ function viewSummary(id) {
 }
 
 // ------------------------------------------------------------------ Mesures
-function waistDue() {
-  const last = (S.measures || []).filter(m => m.waist).map(m => new Date(m.date)).sort((a, b) => b - a)[0];
-  return !last || Date.now() - last > 7 * 864e5;
-}
 const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
 // Pesée du jour (le matin) : une valeur par jour, modifiable
 function weightCard() {
@@ -600,19 +601,149 @@ function weightCard() {
   </div>`;
 }
 function viewMeasures() {
-  const ms = [...(S.measures || [])].sort((a, b) => new Date(b.date) - new Date(a.date));
+  const all = [...(S.measures || [])].sort((a, b) => new Date(b.date) - new Date(a.date));
+  const full = all.filter(isFull);
+  const height = +S.settings.height || null;
+  const weightNear = d => { const w = all.filter(m => +m.weight > 0).sort((a, b) => Math.abs(new Date(a.date) - new Date(d)) - Math.abs(new Date(b.date) - new Date(d)))[0]; return w ? +w.weight : null; };
+  const cur = full[0], prev = full[1];
+  const A = cur ? analyse(cur, height, weightNear(cur.date)) : null, P = prev ? analyse(prev, height, weightNear(prev.date)) : null;
+  const delta = (a, b, u, inv) => a == null || b == null ? '' : `<i class="${(a - b) * (inv ? -1 : 1) <= 0 ? 'up' : 'down'}">${a - b >= 0 ? '+' : ''}${fmtKg(Math.round((a - b) * 10) / 10)}${u}</i>`;
   const today = new Date(); const iso = new Date(today - today.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
-  return `<header class="top"><a class="back" data-a="back">‹</a><h1>Mesures</h1></header>
-  <form id="mform" class="card">
-    <label>Date<input type="date" name="date" value="${iso}"></label>
-    <div class="row"><label class="grow">Poids (kg)<input name="weight" inputmode="decimal" placeholder="${ms.find(m => m.weight)?.weight ?? ''}"></label>
-      <label class="grow">Tour de taille au nombril (cm)<input name="waist" inputmode="decimal" placeholder="${ms.find(m => m.waist)?.waist ?? ''}"></label></div>
-    <input name="note" placeholder="Note (à jeun, après repas…)">
-    <button class="btn big" type="button" data-a="mSave">Enregistrer</button>
-  </form>
-  <div class="card"><b>Poids</b>${lineChart(ms.filter(m => m.weight).map(m => ({ x: m.date, y: m.weight })), { unit: 'kg', color: '#5aa9ff', neutral: true })}</div>
-  <div class="card"><b>Tour de taille</b>${lineChart(ms.filter(m => m.waist).map(m => ({ x: m.date, y: m.waist })), { unit: 'cm', color: '#3ccf91', neutral: true })}</div>
-  <div class="card"><b>Historique</b>${ms.length ? ms.map(m => `<div class="row sb small"><span>${new Date(m.date).toLocaleDateString('fr-FR')}</span><span>${m.weight ? fmtKg(m.weight) + ' kg' : ''}${m.weight && m.waist ? ' · ' : ''}${m.waist ? fmtKg(m.waist) + ' cm' : ''}${m.note ? ' · ' + esc(m.note) : ''} <button class="btn sm ghost" data-a="mDel" data-id="${m.id}">✕</button></span></div>`).join('') : '<p class="muted small">Aucune mesure.</p>'}</div>`;
+  const todayW = all.find(m => +m.weight > 0 && sameDay(m.date, Date.now()));
+  const cat = A ? bfCategory(A.bf) : null, wc = A ? whtrCategory(A.whtr) : null;
+  const metric = ui.mMetric || 'bf';
+  const series = metric === 'bf' ? full.map(m => ({ x: m.date, y: analyse(m, height, weightNear(m.date)).bf })).filter(p => p.y != null)
+    : metric === 'weight' ? all.filter(m => +m.weight > 0).map(m => ({ x: m.date, y: +m.weight }))
+    : all.filter(m => +m[metric] > 0).map(m => ({ x: m.date, y: +m[metric] }));
+  return `<header class="top"><a class="back" data-a="back">‹</a><h1>Mensurations</h1></header>
+  ${A ? `<div class="card bfcard">
+    <div class="kicker">MASSE GRASSE ESTIMÉE · ${new Date(cur.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}</div>
+    ${A.bf != null ? `<div class="bfbig">${fmtKg(A.bf)}<span>%</span> ${P ? delta(A.bf, P.bf, ' pt') : ''}</div>
+    <div><span class="tag ${cat[2]}">${cat[0]}</span> <span class="muted small">${cat[1]}</span></div>
+    <div class="bfscale"><div class="bfz" style="--l:0;--w:${6 / 35 * 100}%"></div><div class="bfz a" style="--l:${6 / 35 * 100}%;--w:${8 / 35 * 100}%"></div><div class="bfz f" style="--l:${14 / 35 * 100}%;--w:${4 / 35 * 100}%"></div><div class="bfz m" style="--l:${18 / 35 * 100}%;--w:${7 / 35 * 100}%"></div><div class="bfz h" style="--l:${25 / 35 * 100}%;--w:${10 / 35 * 100}%"></div><b style="left:${Math.min(100, A.bf / 35 * 100)}%"></b></div>
+    <div class="bfleg"><span>6</span><span>14</span><span>18</span><span>25 %</span></div>` : `<p class="muted">Indique ta taille dans la fiche ci-dessous pour calculer la masse grasse.</p>`}
+    <div class="stats4">
+      <div><b>${A.weight ? fmtKg(A.weight) : '–'}</b><span>poids kg</span></div>
+      <div><b>${A.fat != null ? fmtKg(A.fat) : '–'}</b><span>gras kg ${P ? delta(A.fat, P.fat, '') : ''}</span></div>
+      <div><b>${A.lean != null ? fmtKg(A.lean) : '–'}</b><span>maigre kg ${P ? delta(A.lean, P.lean, '', true) : ''}</span></div>
+      <div><b>${A.whtr != null ? fmtKg(A.whtr) : '–'}</b><span>taille/hauteur</span></div>
+    </div>
+    ${wc ? `<p class="small">Rapport tour de ventre / taille : <span class="tag ${wc[1]}">${wc[0]}</span> <span class="muted">(repère santé : rester sous 0,5)</span></p>` : ''}
+    <p class="muted small">Méthode US Navy (Hodgdon et Beckett, 1984) : cou, tour de ventre au nombril et taille. Marge d'erreur d'environ 3 à 4 points par rapport à un scanner DEXA, mais très fiable pour <b>suivre l'évolution</b> si tu mesures toujours de la même façon.${A.dod != null && A.navy != null ? ` Deuxième estimation (méthode de l'armée américaine 2023, ventre + poids) : ${fmtKg(A.dod)} %.` : ''}</p>
+  </div>` : `<div class="card info"><b>Première fiche de mensurations</b><p class="small">Remplis la fiche une fois par mois. Avec le cou, le tour de ventre et ta taille, l'app estime ton taux de masse grasse, ta masse grasse et ta masse maigre en kg.</p></div>`}
+  <div class="card ${monthlyDue(S) ? 'hl' : ''}">
+    <div class="row sb"><b>${monthlyDue(S) ? '📏 Fiche du mois à remplir' : '✔ Fiche du mois remplie'}</b></div>
+    <details class="howto"><summary>Les règles pour bien mesurer</summary><ul>${GENERAL_RULES.map(r => `<li>${r}</li>`).join('')}</ul></details>
+    <form id="mform">
+      <div class="grid2"><label>Date<input type="date" name="date" value="${iso}"></label>
+      <label>Ta taille (cm)<input name="height" inputmode="decimal" value="${height || ''}" placeholder="ex. 178"></label></div>
+      <label>Poids (kg)<input name="weight" inputmode="decimal" value="${todayW ? fmtKg(todayW.weight) : ''}" placeholder="${all.find(m => +m.weight > 0) ? fmtKg(all.find(m => +m.weight > 0).weight) : 'kg'}"></label>
+      ${MEASURES.map(([k, n, bf, how]) => `<div class="mrow">
+        <label>${n}${bf ? ' <span class="tag ok">masse grasse</span>' : ''}<input name="${k}" inputmode="decimal" placeholder="${cur && cur[k] ? fmtKg(cur[k]) + ' la dernière fois' : 'cm'}"></label>
+        <details class="howto"><summary>Comment mesurer</summary><p>${how}</p></details></div>`).join('')}
+      <input name="note" placeholder="Note (conditions, heure…)">
+      <button class="btn big glow" type="button" data-a="mSave">Enregistrer la fiche</button>
+    </form>
+    <a class="btn ghost" href="#/photos" style="display:block;margin-top:4px">📸 Puis les photos du mois (face, profil, dos)</a>
+  </div>
+  <div class="card"><b>Rappel chaque mois</b>
+    <p class="muted small">L'app te le rappelle sur l'accueil (et par notification à l'ouverture) tant que la fiche du mois n'est pas remplie. Pour une alarme même app fermée, ajoute le rappel à ton Calendrier iPhone : le 1er de chaque mois à 8 h.</p>
+    <a class="btn sm" href="assets/rappel-mensurations.ics" target="_blank" rel="noopener">📅 Ajouter au Calendrier</a></div>
+  <div class="card"><div class="row sb"><b>Évolution</b>
+    <select data-f="mm.metric" style="width:auto">${[['bf', 'Masse grasse %'], ['weight', 'Poids'], ...MEASURES.map(([k, n]) => [k, n])].map(([k, n]) => `<option value="${k}" ${metric === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+    ${lineChart(series, { unit: metric === 'bf' ? '%' : metric === 'weight' ? 'kg' : 'cm', color: '#5aa9ff', neutral: true })}</div>
+  <div class="card"><b>Fiches précédentes</b>${full.length ? full.map(m => { const x = analyse(m, height, weightNear(m.date)); return `<details class="mhist"><summary class="row sb small"><span>${new Date(m.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}</span><span>${x.bf != null ? fmtKg(x.bf) + ' %' : ''} · ventre ${fmtKg(m.waist)} cm</span></summary>
+      ${MEASURES.filter(([k]) => +m[k] > 0).map(([k, n]) => `<div class="row sb small"><span class="muted">${n}</span><span>${fmtKg(m[k])} cm</span></div>`).join('')}${m.note ? `<div class="muted small">${esc(m.note)}</div>` : ''}
+      <button class="btn sm ghost" data-a="mDel" data-id="${m.id}">Supprimer cette fiche</button></details>`; }).join('') : '<p class="muted small">Aucune fiche pour l\'instant.</p>'}</div>`;
+}
+
+// ------------------------------------------------------------------ Photos de suivi
+ui.photoPose = 'face'; ui.cam = { facing: 'environment', ghost: true, timer: 10 };
+function viewPhotos() {
+  return `<header class="top"><a href="#/more" class="back">‹</a><h1>Photos</h1></header>
+  <div class="card">
+    <div class="kicker">PHOTOS DU MOIS</div>
+    <p class="small muted">Prends les 3 poses le même jour que tes mensurations. Les photos restent uniquement sur ce téléphone.</p>
+    <details class="howto"><summary>Les règles pour des photos comparables</summary><ul>${PHOTO_RULES.map(r => `<li>${r}</li>`).join('')}</ul></details>
+    <div class="poses">${POSES.map(([k, n]) => `<div class="pose"><a class="btn" href="#/photo-cam/${k}">📸 ${n}</a>
+      <label class="small">ou importer<input type="file" accept="image/*" data-pose="${k}" class="phfile" hidden></label></div>`).join('')}</div>
+  </div>
+  <div id="ph"><p class="muted small center">Chargement des photos…</p></div>`;
+}
+async function fillPhotos() {
+  const el = document.getElementById('ph'); if (!el) return;
+  let list = [];
+  try { list = await listPhotos(); } catch (e) { el.innerHTML = '<p class="muted">Stockage des photos indisponible.</p>'; return; }
+  if (!document.getElementById('ph')) return;
+  (fillPhotos.urls || []).forEach(u => URL.revokeObjectURL(u)); fillPhotos.urls = [];
+  const url = p => { const u = URL.createObjectURL(p.blob); fillPhotos.urls.push(u); return u; };
+  const pose = ui.photoPose;
+  const mine = list.filter(p => p.pose === pose);
+  const dl = d => new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
+  const a = mine.find(p => p.id === ui.cmpA) || mine[0], b = mine.find(p => p.id === ui.cmpB) || mine[mine.length - 1];
+  const opts = sel => mine.map(p => `<option value="${p.id}" ${sel && p.id === sel.id ? 'selected' : ''}>${dl(p.date)}</option>`).join('');
+  const days = Math.round((new Date(b?.date) - new Date(a?.date)) / 864e5);
+  el.innerHTML = `<div class="card">
+    <div class="row sb"><b>Comparer</b></div>
+    <div class="seg wide">${POSES.map(([k, n]) => `<button class="${pose === k ? 'on' : ''}" data-a="phPose" data-v="${k}">${n}</button>`).join('')}</div>
+    ${mine.length >= 2 ? `<div class="grid2"><label>Avant<select data-f="ph.a">${opts(a)}</select></label><label>Après<select data-f="ph.b">${opts(b)}</select></label></div>
+      <div class="cmp" style="--x:50%"><img src="${url(b)}" alt=""><div class="cmp-a"><img src="${url(a)}" alt=""></div><div class="cmp-h"></div>
+        <span class="cmp-l">${dl(a.date)}</span><span class="cmp-r">${dl(b.date)}</span></div>
+      <p class="muted small center">Glisse le doigt sur la photo · ${days} jours d'écart</p>`
+    : `<p class="muted small">${mine.length ? 'Encore une photo de cette pose (le mois prochain) pour comparer.' : 'Aucune photo de cette pose pour l\'instant.'}</p>`}
+  </div>
+  <div class="card"><b>Toutes les photos</b>${list.length ? Object.entries(list.reduce((g, p) => { const k = new Date(p.date).toDateString(); (g[k] ||= []).push(p); return g; }, {})).reverse().map(([, ps]) => `<div class="kicker" style="margin-top:10px">${dl(ps[0].date)}</div>
+    <div class="thumbs">${ps.map(p => `<div class="thumb"><img src="${url(p)}" alt=""><span>${POSES.find(x => x[0] === p.pose)?.[1] || ''}</span><button data-a="phDel" data-id="${p.id}">✕</button></div>`).join('')}</div>`).join('') : '<p class="muted small">Aucune photo.</p>'}
+  <p class="muted small">Pense à les garder aussi dans ta photothèque : maintiens le doigt sur une photo puis « Enregistrer ». La sauvegarde (Réglages) ne contient pas les photos.</p></div>`;
+}
+function cmpMove(e) {
+  const c = e.target.closest('.cmp'); if (!c) return;
+  const r = c.getBoundingClientRect();
+  c.style.setProperty('--x', Math.max(0, Math.min(100, (e.clientX - r.left) / r.width * 100)) + '%');
+}
+let cmpDrag = false;
+document.addEventListener('pointerdown', e => { if (e.target.closest('.cmp')) { cmpDrag = true; cmpMove(e); } });
+document.addEventListener('pointermove', e => { if (cmpDrag) cmpMove(e); });
+document.addEventListener('pointerup', () => { cmpDrag = false; });
+document.addEventListener('change', async e => {
+  const f = e.target.closest('.phfile'); if (!f || !f.files[0]) return;
+  try { const blob = await fileToJpeg(f.files[0]); await addPhoto({ id: uid(), date: new Date().toISOString(), pose: f.dataset.pose, blob }); toast('Photo ajoutée ✔'); fillPhotos(); }
+  catch (err) { alert('Impossible de lire cette photo.'); }
+});
+
+function viewPhotoCam(pose) {
+  const P = POSES.find(p => p[0] === pose) || POSES[0];
+  const c = ui.cam;
+  return `<div class="cam ${c.facing === 'user' ? 'mirror' : ''}">
+    <div class="cam-top"><a href="#/photos" class="back">‹</a><div><b>${P[1]}</b><div class="small">${P[2]}</div></div></div>
+    <div class="viewport">
+      <video playsinline muted autoplay></video>
+      <img class="ghost" alt="" hidden>
+      <div class="guides"><i class="gt"></i><i class="gb"></i><i class="gc"></i><span class="lt">haut de la tête</span><span class="lb">pieds</span></div>
+      <div class="count" hidden></div>
+      <div class="camerr" hidden></div>
+    </div>
+    <div class="cam-bar">
+      <button data-a="camFlip">⟲<span>caméra</span></button>
+      <button data-a="camGhost" class="${c.ghost ? 'on' : ''}">◐<span>calque</span></button>
+      <button data-a="camTimer">${c.timer ? c.timer + ' s' : 'off'}<span>retardateur</span></button>
+      <button class="shoot" data-a="camShoot" data-pose="${P[0]}" aria-label="Prendre la photo"></button>
+    </div>
+    <div class="cam-steps">${POSES.map(([k, n]) => `<a href="#/photo-cam/${k}" class="${k === P[0] ? 'on' : ''}">${n}</a>`).join('')}</div>
+  </div>`;
+}
+async function initCam(pose) {
+  const root = main.querySelector('.cam'); if (!root) return;
+  const video = root.querySelector('video'), ghost = root.querySelector('.ghost');
+  try {
+    const last = (await listPhotos()).filter(p => p.pose === pose).pop();
+    if (last) { if (initCam.u) URL.revokeObjectURL(initCam.u); initCam.u = URL.createObjectURL(last.blob); ghost.src = initCam.u; ghost.hidden = !ui.cam.ghost; }
+  } catch (e) { /* pas de calque */ }
+  try { await startCam(video, ui.cam.facing); }
+  catch (e) {
+    const er = root.querySelector('.camerr'); er.hidden = false;
+    er.innerHTML = `<p>Caméra indisponible (autorise l'appareil photo pour l'app dans Réglages iOS).</p><label class="btn">Prendre avec l'appareil photo iPhone<input type="file" accept="image/*" capture="environment" data-pose="${pose}" class="phfile" hidden></label>`;
+  }
 }
 
 // ------------------------------------------------------------------ Bibliothèque
@@ -720,7 +851,8 @@ function viewMore() {
   return `<header class="top"><h1>Plus</h1></header>
   <a class="card li-card" href="#/trophies"><b>🏅 Trophées</b><div class="muted small">${got} / ${tr.length * 5} paliers débloqués</div></a>
   <a class="card li-card" href="#/recap"><b>📋 Récap pour Claude</b><div class="muted small">Texte à copier pour analyser un mois de séances</div></a>
-  <a class="card li-card" href="#/measures"><b>📏 Mesures</b><div class="muted small">Poids de corps et tour de taille, avec courbes</div></a>
+  <a class="card li-card" href="#/measures"><b>📏 Mensurations</b><div class="muted small">Fiche mensuelle guidée, masse grasse estimée, courbes</div></a>
+  <a class="card li-card" href="#/photos"><b>📸 Photos de suivi</b><div class="muted small">Face, profil, dos avec cadrage, et comparaison avant / après</div></a>
   <a class="card li-card" href="#/library"><b>📚 Bibliothèque d'exercices</b><div class="muted small">${allExercises(S).length} exercices · créer les tiens</div></a>
   <a class="card li-card" href="#/settings"><b>⚙️ Réglages</b><div class="muted small">Objectif, cibles de volume, notifications, sauvegarde</div></a>`;
 }
@@ -733,6 +865,7 @@ function viewSettings() {
     <label>Plus petit écart de charge (kg) — pour les conseils<input inputmode="decimal" data-f="st.step" value="${st.step}"></label>
     <label>Pas des boutons − / + de la charge (kg)<input inputmode="decimal" data-f="st.kgButtonStep" value="${st.kgButtonStep ?? 1}"></label>
     <label>Séries indirectes (muscles secondaires)<select data-f="st.secondaryWeight">${[[0, 'Non comptées'], [0.5, 'Comptent pour ½'], [1, 'Comptent pour 1']].map(([k, n]) => `<option value="${k}" ${st.secondaryWeight == k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+    <label>Ta taille (cm) — pour la masse grasse<input inputmode="decimal" data-f="st.height" value="${st.height || ''}" placeholder="ex. 178"></label>
     <label>Début de semaine<select data-f="st.weekStart"><option value="1" ${st.weekStart == 1 ? 'selected' : ''}>Lundi</option><option value="0" ${st.weekStart == 0 ? 'selected' : ''}>Dimanche</option></select></label>
     <label class="chk"><input type="checkbox" data-f="st.autoWarmup" ${st.autoWarmup ? 'checked' : ''}> Ajouter une série d'échauffement à chaque exercice</label>
     <label class="chk"><input type="checkbox" data-f="st.wakeLock" ${st.wakeLock ? 'checked' : ''}> Garder l'écran allumé pendant la séance</label>
@@ -768,6 +901,7 @@ function closePicker() { modal.hidden = true; modal.innerHTML = ''; ui.onPick = 
 const prog = id => S.programs.find(p => p.id === id);
 const move = (arr, i, d) => { const j = i + d; if (j < 0 || j >= arr.length) return; [arr[i], arr[j]] = [arr[j], arr[i]]; };
 
+let shootBusy = false;
 const actions = {
   ci(el) { ui.checkin[el.dataset.k] = +el.dataset.v; render(); },
   startSession(el) {
@@ -863,13 +997,40 @@ const actions = {
     if (t) t.weight = v; else ms.push({ id: uid(), date: new Date().toISOString(), weight: v, waist: '', note: '' });
     save(); toast('Poids du jour enregistré ✔'); render();
   },
+  phPose(el) { ui.photoPose = el.dataset.v; ui.cmpA = ui.cmpB = null; fillPhotos(); },
+  async phDel(el) { if (confirm('Supprimer cette photo ?')) { await delPhoto(el.dataset.id); fillPhotos(); } },
+  camFlip() { ui.cam.facing = ui.cam.facing === 'user' ? 'environment' : 'user'; render(); },
+  camGhost() { ui.cam.ghost = !ui.cam.ghost; const g = main.querySelector('.cam .ghost'); if (g && g.src) g.hidden = !ui.cam.ghost; main.querySelector('[data-a=camGhost]')?.classList.toggle('on', ui.cam.ghost); },
+  camTimer(el) { ui.cam.timer = { 0: 5, 5: 10, 10: 0 }[ui.cam.timer]; el.firstChild.textContent = ui.cam.timer ? ui.cam.timer + ' s' : 'off'; },
+  async camShoot(el) {
+    const root = main.querySelector('.cam'), video = root?.querySelector('video');
+    if (!video || !video.videoWidth || shootBusy) return;
+    shootBusy = true;
+    const cnt = root.querySelector('.count');
+    for (let t = ui.cam.timer; t > 0; t--) { cnt.hidden = false; cnt.textContent = t; await new Promise(r => setTimeout(r, 1000)); if (!video.isConnected) { shootBusy = false; return; } }
+    cnt.hidden = true;
+    root.classList.add('flash'); setTimeout(() => root.classList.remove('flash'), 300);
+    const blob = await toJpeg(video, video.videoWidth, video.videoHeight, false);
+    const pose = el.dataset.pose;
+    await addPhoto({ id: uid(), date: new Date().toISOString(), pose, blob });
+    shootBusy = false;
+    const i = POSES.findIndex(p => p[0] === pose);
+    toast(`Photo ${POSES[i][1]} enregistrée ✔`);
+    go(i < POSES.length - 1 ? '#/photo-cam/' + POSES[i + 1][0] : '#/photos');
+  },
   mSave() {
     const fd = new FormData(document.getElementById('mform'));
-    const weight = num(fd.get('weight')), waist = num(fd.get('waist'));
-    if (weight === '' && waist === '') return alert('Indique au moins le poids ou le tour de taille.');
-    const date = fd.get('date') ? new Date(fd.get('date') + 'T12:00:00').toISOString() : new Date().toISOString();
-    (S.measures ||= []).push({ id: uid(), date, weight, waist, note: String(fd.get('note') || '') });
-    save(); toast('Mesure enregistrée ✔'); render();
+    const h = num(fd.get('height')); if (h !== '' && h > 100 && h < 250) S.settings.height = h;
+    const m = { id: uid(), date: fd.get('date') ? new Date(fd.get('date') + 'T08:00:00').toISOString() : new Date().toISOString(), weight: num(fd.get('weight')), note: String(fd.get('note') || '') };
+    let n = 0;
+    for (const [k] of MEASURES) { const v = num(fd.get(k)); m[k] = v; if (v !== '') n++; }
+    if (!n && m.weight === '') return alert('Indique au moins une mensuration.');
+    if (m.weight !== '' && sameDay(m.date, Date.now())) { // la pesée du jour reste unique
+      const t = S.measures.find(x => +x.weight > 0 && !isFull(x) && sameDay(x.date, Date.now()) && MEASURES.every(([k]) => !(+x[k] > 0)));
+      if (t) S.measures = S.measures.filter(x => x !== t);
+    }
+    (S.measures ||= []).push(m);
+    save(); toast(isFull(m) ? 'Fiche enregistrée ✔' : 'Mensurations enregistrées ✔'); render(); window.scrollTo(0, 0);
   },
   mDel(el) { if (confirm('Supprimer cette mesure ?')) { S.measures = S.measures.filter(m => m.id !== el.dataset.id); save(); render(); } },
   setKind(el) {
@@ -1103,11 +1264,13 @@ function onField(e) {
     case 'ex': S.active.exercises[+el.dataset.ei].note = val; break;
     case 'sess': S.active.note = val; break;
     case 'ci': ui.checkin.note = val; return;
+    case 'mm': ui.mMetric = val; render(); return;
+    case 'ph': if (key === 'a') ui.cmpA = val; else ui.cmpB = val; fillPhotos(); return;
     case 'bf': if (ui.backfill) ui.backfill[key] = val; return;
     case 'p': prog(el.dataset.pid)[key] = val; break;
     case 'pe': prog(el.dataset.pid).exercises[+el.dataset.ei][key] = val; break;
     case 'ps': { const s = prog(el.dataset.pid).exercises[+el.dataset.ei].sets[+el.dataset.si]; s[key] = key === 'note' ? val : (num(val) === '' ? s[key] : num(val)); break; }
-    case 'st': S.settings[key] = ['step', 'secondaryWeight', 'weekStart', 'kgButtonStep'].includes(key) ? (num(val) || (key === 'step' ? 0.25 : 0)) : val; if (!live) { save(); render(); } break;
+    case 'st': S.settings[key] = ['step', 'secondaryWeight', 'weekStart', 'kgButtonStep', 'height'].includes(key) ? (num(val) || (key === 'step' ? 0.25 : 0)) : val; if (!live) { save(); render(); } break;
     case 'tg': S.settings.targets[el.dataset.m][+key] = num(val) === '' ? 0 : num(val); break;
     case 'lib': if (key === 'q') ui.libQ = val; else if (key === 'muscle') ui.libMuscle = val; else ui.libEquip = val; renderLibList(); return;
     case 'pick': if (key === 'q') ui.pickQ = val; else ui.pickMuscle = val; renderPickList(); return;
@@ -1134,3 +1297,11 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 navigator.storage?.persist?.();
 keepAwake();
 render();
+// Rappel mensuel des mensurations, une fois par jour à l'ouverture tant que la fiche du mois manque
+setTimeout(() => {
+  const d = new Date().toDateString();
+  if (monthlyDue(S) && S.settings.notifications && S.lastMeasNotif !== d) {
+    S.lastMeasNotif = d; save();
+    notify('Mensurations du mois 📏', 'C\'est le moment de remplir ta fiche : 10 tours de mesure et ton taux de masse grasse.', 'mesures');
+  }
+}, 1500);

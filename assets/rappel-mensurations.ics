@@ -1,0 +1,19 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Muscu//Rappel mensurations//FR
+CALSCALE:GREGORIAN
+BEGIN:VEVENT
+UID:muscu-mensurations-mensuelles@app-muscu
+DTSTAMP:20261217T120000Z
+DTSTART:20270101T080000
+DTEND:20270101T081500
+RRULE:FREQ=MONTHLY;BYMONTHDAY=1
+SUMMARY:📏 Mensurations du mois (app Muscu)
+DESCRIPTION:À jeun, avant l'entraînement : ouvre l'app Muscu > Mensurations et remplis la fiche du mois.
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Mensurations du mois
+TRIGGER:PT0M
+END:VALARM
+END:VEVENT
+END:VCALENDAR

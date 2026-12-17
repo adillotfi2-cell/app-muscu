@@ -1,3 +1,4 @@
+import { MEASURES, analyse } from './measures.js';
 import { findExercise, MUSCLES } from './store.js';
 import { EQUIPMENT } from './exercises.js';
 
@@ -239,7 +240,14 @@ export function recapText(S, from, to, label) {
   const ms = (S.measures || []).filter(m => new Date(m.date) >= from && new Date(m.date) < to).sort((a, b) => new Date(a.date) - new Date(b.date));
   if (ms.length) {
     L.push('', '== MESURES ==');
-    for (const m of ms) L.push(`${new Date(m.date).toLocaleDateString('fr-FR')} : ${m.weight !== '' && m.weight != null ? m.weight + ' kg' : '–'} · taille ${m.waist !== '' && m.waist != null ? m.waist + ' cm' : '–'}${m.note ? ' (' + m.note + ')' : ''}`);
+    const daily = ms.filter(m => +m.weight > 0 && !MEASURES.some(([k]) => +m[k] > 0));
+    if (daily.length) L.push(`Pesées du matin (${daily.length}) : ${daily.map(m => `${new Date(m.date).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })} ${m.weight}`).join(' · ')} kg`);
+    const height = +S.settings.height || null;
+    for (const m of ms.filter(m => MEASURES.some(([k]) => +m[k] > 0))) {
+      const x = analyse(m, height, +m.weight || +(daily.slice().sort((a, b) => Math.abs(new Date(a.date) - new Date(m.date)) - Math.abs(new Date(b.date) - new Date(m.date)))[0]?.weight) || null);
+      L.push(`Fiche du ${new Date(m.date).toLocaleDateString('fr-FR')} : ${MEASURES.filter(([k]) => +m[k] > 0).map(([k, n]) => `${n} ${m[k]} cm`).join(', ')}${x.weight ? ` · poids ${x.weight} kg` : ''}${x.bf != null ? ` · masse grasse estimée ${x.bf} % (gras ${x.fat} kg, maigre ${x.lean} kg)` : ''}${x.whtr != null ? ` · tour de ventre/taille ${x.whtr}` : ''}${m.note ? ' (' + m.note + ')' : ''}`);
+    }
+    if (height) L.push(`Taille : ${height} cm`);
   }
 
   // Détail des séances
