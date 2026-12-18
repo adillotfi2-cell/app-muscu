@@ -185,7 +185,9 @@ export const isUni = (S, ex) => ex.uni ?? /unilat/i.test(findExercise(S, ex.exId
 export function sessionStats(S, s) {
   let sets = 0, tonnage = 0;
   for (const ex of s.exercises) { const k = isUni(S, ex) ? 2 : 1; for (const st of doneWork(ex)) { sets++; tonnage += (+st.kg || 0) * (+st.reps || 0) * k; } }
-  return { sets, tonnage, dur: s.end ? new Date(s.end) - new Date(s.start) : Date.now() - new Date(s.start) };
+  // durée d'entraînement = depuis la fin de l'échauffement (workStart) ; l'échauffement est compté à part
+  const t0 = new Date(s.workStart || s.start), t1 = s.end ? new Date(s.end) : new Date();
+  return { sets, tonnage, dur: Math.max(0, t1 - t0), warm: s.workStart ? Math.max(0, t0 - new Date(s.start)) : 0 };
 }
 
 // ---------- Récapitulatif texte pour analyse ----------
@@ -258,7 +260,7 @@ export function recapText(S, from, to, label) {
   for (const s of sessions) {
     const st = sessionStats(S, s);
     const c = s.checkin || {};
-    L.push('', `--- ${fmtDate(s.start)} ${fmtTime(s.start)}–${fmtTime(s.end)} (${SLOTS[s.slot || slotOf(s.start)]}, ${fmtDur(st.dur)}) · ${s.programName}`);
+    L.push('', `--- ${fmtDate(s.start)} ${fmtTime(s.start)}–${fmtTime(s.end)} (${SLOTS[s.slot || slotOf(s.start)]}, ${fmtDur(st.dur)} d'entraînement${st.warm >= 60000 ? ` + ${fmtDur(st.warm)} d'échauffement` : ''}) · ${s.programName}`);
     L.push(`Forme : ${CHECKIN.map(([k, n]) => `${n} ${fmtCi(c[k])}`).join(', ')}${c.note ? ' · « ' + c.note + ' »' : ''}`);
     for (const ex of s.exercises) {
       const done = ex.sets.filter(x => x.done);

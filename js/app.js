@@ -217,7 +217,8 @@ const KINDS = { normal: '', drop: 'D', rp: 'RP' };
 
 // Chrono de séance h:mm:ss, mis à jour chaque seconde
 const fmtChrono = ms => { const t = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0'); };
-setInterval(() => { const el = document.getElementById('elapsed'); if (el && S.active) el.textContent = fmtChrono(Date.now() - new Date(S.active.start)); }, 1000);
+const chronoText = A => A.workStart ? fmtChrono(Date.now() - new Date(A.workStart)) : 'Échauffement ' + fmtChrono(Date.now() - new Date(A.start));
+setInterval(() => { const el = document.getElementById('elapsed'); if (el && S.active) el.textContent = chronoText(S.active); }, 1000);
 
 function viewSession() {
   const A = S.active;
@@ -227,6 +228,7 @@ function viewSession() {
   <header class="top"><h1>${esc(A.programName.split(' — ')[0])}</h1><span class="muted small">${fmtDT(A.start)} · ${SLOTS[A.slot]}</span></header>
   ${A.backfill ? `<div class="warn">📅 Saisie d'une séance passée : ${fmtDate(A.start)}, ${fmtTime(A.start)}–${fmtTime(A.backfill.end)}. Pas de minuteur.</div>` : ''}
   ${exerciseStrip()}
+  ${!A.workStart ? `<div class="card warmcard"><div><b>🔥 Échauffement en cours</b><div class="muted small">Ce temps n'est pas compté dans ta séance. Le chrono d'entraînement démarre tout seul à ta première série validée, ou touche le bouton.</div></div><button class="btn sm" data-a="workGo">C'est parti</button></div>` : ''}
   ${A.exercises.map((ex, ei) => exerciseCard(ex, ei) + (ex.superset && ei < A.exercises.length - 1 ? '<div class="sslink">⛓ SUPERSET · enchaîne sans repos</div>' : '')).join('')}
   <button class="btn ghost" data-a="addSessionEx">+ Ajouter un exercice</button>
   <div class="card"><textarea data-f="sess.note" placeholder="Note de séance">${esc(A.note || '')}</textarea></div>
@@ -291,7 +293,7 @@ function exerciseCard(ex, ei) {
 function exerciseStrip() {
   const A = S.active;
   const cur = A.exercises.findIndex(ex => ex.sets.some(x => !x.done));
-  return `<div class="strip"><div class="chrono" title="Temps depuis le début de la séance"><span>⏱</span><b id="elapsed">${fmtChrono(Date.now() - new Date(A.start))}</b></div>${A.exercises.map((ex, ei) => {
+  return `<div class="strip"><button class="chrono ${A.workStart ? '' : 'warm'}" data-a="chronoMenu"><span>${A.workStart ? '⏱' : '🔥'}</span><b id="elapsed">${chronoText(A)}</b></button>${A.exercises.map((ex, ei) => {
     const w = ex.sets.filter(x => x.type !== 'warmup');
     const d = w.filter(x => x.done).length;
     const cls = w.length && d === w.length ? 'full' : d ? 'part' : '';
@@ -357,7 +359,7 @@ function updateTimer() {
   const prEl = big.querySelector('.prb');
   prEl.hidden = !t.msg?.pr; prEl.textContent = t.msg?.pr ? '🏆 ' + t.msg.pr : '';
   const el = document.getElementById('elapsed');
-  if (el) el.textContent = fmtChrono(Date.now() - new Date(S.active.start));
+  if (el) el.textContent = chronoText(S.active);
   if (left <= 0) fireAlarm();
 }
 function fireAlarm() {
@@ -536,7 +538,7 @@ function viewSessionDetail(id) {
   const c = s.checkin || {};
   return `<header class="top"><a href="#/history" class="back">‹</a><h1>${esc(s.programName.split(' — ')[0])}</h1></header>
   <div class="card"><b>${esc(s.programName)}</b>
-    <div class="muted">${fmtDT(s.start)} → ${fmtTime(s.end)} · ${SLOTS[s.slot]} · ${fmtDur(st.dur)}</div>
+    <div class="muted">${fmtDT(s.start)} → ${fmtTime(s.end)} · ${SLOTS[s.slot]} · ${fmtDur(st.dur)} d'entraînement${st.warm >= 60000 ? ` + ${fmtDur(st.warm)} d'échauffement` : ''}</div>
     <div class="muted small">${st.sets} séries de travail · ${Math.round(st.tonnage)} kg soulevés</div>
     <div class="small">${CHECKIN.map(([k, n]) => `${n} <b>${fmtCi(c[k])}</b>`).join(' · ')}</div>
     ${c.note ? `<div class="pnote">${esc(c.note)}</div>` : ''}
@@ -573,7 +575,7 @@ function viewSummary(id) {
   }).join('');
   return `<header class="top"><h1>Bilan</h1><span class="muted small">${esc(s.programName.split(' — ')[0])}</span></header>
   <div class="stats">
-    <div class="stat"><b>${fmtDur(st.dur)}</b><span>durée</span></div>
+    <div class="stat"><b>${fmtDur(st.dur)}</b><span>d'entraînement${st.warm >= 60000 ? ` · + ${fmtDur(st.warm)} d'échauffement` : ''}</span></div>
     <div class="stat"><b>${st.sets}</b><span>séries</span></div>
     <div class="stat"><b>${Math.round(st.tonnage).toLocaleString('fr-FR')}</b><span>kg soulevés${pst ? ` <i class="${st.tonnage >= pst.tonnage ? 'up' : 'down'}">${pct(st.tonnage, pst.tonnage)}</i>` : ''}</span></div>
     <div class="stat"><b>${prs.length}</b><span>record(s)</span></div>
@@ -924,7 +926,7 @@ const actions = {
     }
     S.active = {
       id: uid(), programId: p.id, programName: p.name, start: now.toISOString(), slot: slotOf(now),
-      checkin: { ...ui.checkin }, note: '', exercises: p.exercises.map(sessionExercise), timer: null, backfill,
+      checkin: { ...ui.checkin }, note: '', exercises: p.exercises.map(sessionExercise), timer: null, backfill, workStart: backfill ? now.toISOString() : null,
     };
     ui.checkin = {}; ui.backfill = null;
     save(); if (!backfill) keepAwake(); go('#/session');
@@ -945,6 +947,7 @@ const actions = {
       if (b.any && +s.kg > b.kg) pr = `Nouveau record de charge : ${fmtKg(s.kg)} kg`;
       else if (b.any && e > b.e + 0.01) pr = `Nouveau record : 1RM estimé ${fmtKg(Math.round(e * 10) / 10)} kg`;
     }
+    if (!S.active.workStart && s.type !== 'warmup') { S.active.workStart = new Date(now - Math.min(90, (+s.reps || 10) * 4 * (isUni(S, ex) ? 2 : 1)) * 1000).toISOString(); toast('🔥 Échauffement terminé, le chrono d\'entraînement démarre'); }
     s.done = true; s.doneAt = new Date(now).toISOString();
     s.pr = pr;
     s.restTaken = prev ? Math.round((now - prev) / 1000) : null;
@@ -1152,6 +1155,27 @@ const actions = {
   // Sélecteur
   pick(el) { const cb = ui.onPick; closePicker(); cb?.(el.dataset.id); },
   pickClose() { closePicker(); },
+  workGo() { closePicker(); S.active.workStart = new Date().toISOString(); save(); render(); toast('⏱ Chrono d\'entraînement lancé'); },
+  chronoMenu() {
+    const A = S.active, now = Date.now();
+    const warm = A.workStart ? new Date(A.workStart) - new Date(A.start) : now - new Date(A.start);
+    const work = A.workStart ? now - new Date(A.workStart) : 0;
+    modal.hidden = false;
+    modal.innerHTML = `<div class="sheet"><div class="row sb"><b>Temps de la séance</b><button class="btn sm ghost" data-a="pickClose">Fermer</button></div>
+      <div class="tsplit"><div><span>🔥 Échauffement</span><b>${fmtChrono(warm)}</b></div><div><span>⏱ Entraînement</span><b>${A.workStart ? fmtChrono(work) : 'pas commencé'}</b></div></div>
+      ${A.workStart ? `<p class="muted small">Ton entraînement a commencé à ${fmtTime(A.workStart)}. Ajuste si besoin (l'échauffement ne compte pas dans la durée de la séance) :</p>
+      <div class="row"><button class="btn ghost grow" data-a="warmAdj" data-d="-5">−5 min</button><button class="btn ghost grow" data-a="warmAdj" data-d="-1">−1 min</button><button class="btn ghost grow" data-a="warmAdj" data-d="1">+1 min</button><button class="btn ghost grow" data-a="warmAdj" data-d="5">+5 min</button></div>
+      <p class="muted small">« + » allonge l'échauffement (l'entraînement commence plus tard), « − » le raccourcit.</p>
+      <button class="btn ghost" data-a="warmReset">Pas d'échauffement : tout compter depuis ${fmtTime(A.start)}</button>`
+      : `<button class="btn big" data-a="workGo">Échauffement fini : lancer le chrono</button>`}
+    </div>`;
+  },
+  warmAdj(el) {
+    const A = S.active, t = new Date(A.workStart).getTime() + +el.dataset.d * 60000;
+    A.workStart = new Date(Math.max(new Date(A.start).getTime(), Math.min(Date.now(), t))).toISOString();
+    save(); actions.chronoMenu(); const c = document.getElementById('elapsed'); if (c) c.textContent = chronoText(A);
+  },
+  warmReset() { S.active.workStart = S.active.start; save(); closePicker(); render(); },
   exMenu(el) {
     const ei = +el.dataset.ei, ex = S.active.exercises[ei], n = S.active.exercises.length;
     const next = S.active.exercises[ei + 1];

@@ -463,3 +463,12 @@ details.mhist { border-bottom: 1px solid var(--line); padding: 4px 0; } details.
 .unitog.on .sw { background: var(--grad); box-shadow: 0 0 12px rgba(255,77,46,.45); }
 .unitog.on .sw i { transform: translateX(18px); }
 .unitog.on b { color: var(--gold); }
+/* Échauffement */
+.strip button.chrono { border: 0; font: inherit; }
+.strip .chrono.warm { background: linear-gradient(135deg, #8a5a12, #e9c27a); box-shadow: 0 4px 16px rgba(233,194,122,.35); }
+.strip .chrono.warm b { font-size: 15px; min-width: 0; }
+.warmcard { display: flex; gap: 10px; align-items: center; border-color: rgba(233,194,122,.45); background: linear-gradient(160deg, rgba(233,194,122,.14), var(--card) 60%); }
+.warmcard .btn { flex: none; }
+.tsplit { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+.tsplit div { background: rgba(255,255,255,.05); border: 1px solid var(--line); border-radius: 14px; padding: 10px; display: flex; flex-direction: column; }
+.tsplit span { font-size: 12px; color: var(--mut); } .tsplit b { font-family: 'Anton', Impact, sans-serif; font-weight: 400; font-size: 28px; }
