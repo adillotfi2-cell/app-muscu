@@ -444,3 +444,12 @@ details.mhist { border-bottom: 1px solid var(--line); padding: 4px 0; } details.
 .cam-bar .shoot:active { transform: scale(.92); }
 .cam-steps { display: flex; justify-content: center; gap: 18px; font-size: 13px; }
 .cam-steps a { color: var(--mut); font-weight: 700; text-transform: uppercase; letter-spacing: 1px; } .cam-steps a.on { color: #fff; border-bottom: 2px solid var(--acc); }
+
+/* Chrono et options d'exercice */
+.strip .chrono { flex: none; display: flex; align-items: center; gap: 6px; background: var(--grad); color: #fff; border-radius: 99px; padding: 6px 12px; box-shadow: 0 4px 16px rgba(255,77,46,.4); }
+.strip .chrono b { font-family: 'Anton', Impact, sans-serif; font-weight: 400; font-size: 17px; letter-spacing: .5px; font-variant-numeric: tabular-nums; min-width: 44px; }
+.optbtn { flex: none; background: rgba(255,255,255,.06); border: 1px solid var(--line); color: var(--txt); border-radius: 12px; padding: 9px 12px; font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.opt { display: flex; gap: 12px; align-items: center; width: 100%; text-align: left; background: rgba(255,255,255,.04); border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin: 8px 0; color: var(--txt); font: inherit; }
+.opt .oi { flex: none; width: 36px; height: 36px; border-radius: 10px; background: rgba(255,255,255,.07); display: flex; align-items: center; justify-content: center; font-size: 18px; }
+.opt b { display: block; font-size: 15px; } .opt small { display: block; color: var(--mut); font-size: 12.5px; margin-top: 2px; }
+#modal .sheet { background: #14161c; border-top: 1px solid var(--line); box-shadow: 0 -10px 40px rgba(0,0,0,.6); }

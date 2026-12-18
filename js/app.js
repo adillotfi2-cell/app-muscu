@@ -215,12 +215,16 @@ function recFor(ex, si) {
 }
 const KINDS = { normal: '', drop: 'D', rp: 'RP' };
 
+// Chrono de séance h:mm:ss, mis à jour chaque seconde
+const fmtChrono = ms => { const t = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0'); };
+setInterval(() => { const el = document.getElementById('elapsed'); if (el && S.active) el.textContent = fmtChrono(Date.now() - new Date(S.active.start)); }, 1000);
+
 function viewSession() {
   const A = S.active;
   if (!A) return `<div class="card">Aucune séance en cours. <a href="#/">Accueil</a></div>`;
   const st = sessionStats(S, A);
   return `
-  <header class="top"><h1>${esc(A.programName.split(' — ')[0])}</h1><span class="muted small">${fmtDT(A.start)} · ${SLOTS[A.slot]} · <span id="elapsed">${fmtDur(st.dur)}</span></span></header>
+  <header class="top"><h1>${esc(A.programName.split(' — ')[0])}</h1><span class="muted small">${fmtDT(A.start)} · ${SLOTS[A.slot]}</span></header>
   ${A.backfill ? `<div class="warn">📅 Saisie d'une séance passée : ${fmtDate(A.start)}, ${fmtTime(A.start)}–${fmtTime(A.backfill.end)}. Pas de minuteur.</div>` : ''}
   ${exerciseStrip()}
   ${A.exercises.map((ex, ei) => exerciseCard(ex, ei) + (ex.superset && ei < A.exercises.length - 1 ? '<div class="sslink">⛓ SUPERSET · enchaîne sans repos</div>' : '')).join('')}
@@ -241,7 +245,7 @@ function exerciseCard(ex, ei) {
     <div class="muted small exn">EXERCICE ${ei + 1}/${total}</div>
     <div class="row sb"><div><b>${esc(e.name)}</b> ${ex.optional ? '<span class="tag">facultatif</span>' : ''}
       <div class="muted small">${muscleNames(e.primary)}${e.secondary.length ? ' · <i>' + muscleNames(e.secondary) + '</i>' : ''}</div></div>
-      <div class="tools"><a class="tb" href="#/exercise/${ex.exId}" title="Progression">📈</a><button data-a="exSwap" data-ei="${ei}" title="Remplacer">⇄</button><button data-a="exSuper" data-ei="${ei}" class="${ex.superset ? 'on' : ''}" title="Superset avec le suivant">🔗</button><button data-a="exUp" data-ei="${ei}">↑</button><button data-a="exDown" data-ei="${ei}">↓</button><button data-a="exDel" data-ei="${ei}">✕</button></div></div>
+      <button class="optbtn" data-a="exMenu" data-ei="${ei}">${ex.superset ? '⛓ ' : ''}Options ⋯</button></div>
     ${ex.pnote ? `<div class="pnote">📌 ${esc(ex.pnote)}</div>` : ''}
     ${lp ? `<div class="last">Dernière fois : ${fmtDate(lp.session.start)}, ${SLOTS[lp.session.slot]}</div>` : '<div class="last">Première fois sur cet exercice.</div>'}
     <div class="sets">
@@ -283,7 +287,7 @@ function exerciseCard(ex, ei) {
 function exerciseStrip() {
   const A = S.active;
   const cur = A.exercises.findIndex(ex => ex.sets.some(x => !x.done));
-  return `<div class="strip">${A.exercises.map((ex, ei) => {
+  return `<div class="strip"><div class="chrono" title="Temps depuis le début de la séance"><span>⏱</span><b id="elapsed">${fmtChrono(Date.now() - new Date(A.start))}</b></div>${A.exercises.map((ex, ei) => {
     const w = ex.sets.filter(x => x.type !== 'warmup');
     const d = w.filter(x => x.done).length;
     const cls = w.length && d === w.length ? 'full' : d ? 'part' : '';
@@ -349,7 +353,7 @@ function updateTimer() {
   const prEl = big.querySelector('.prb');
   prEl.hidden = !t.msg?.pr; prEl.textContent = t.msg?.pr ? '🏆 ' + t.msg.pr : '';
   const el = document.getElementById('elapsed');
-  if (el) el.textContent = fmtDur(Date.now() - new Date(S.active.start));
+  if (el) el.textContent = fmtChrono(Date.now() - new Date(S.active.start));
   if (left <= 0) fireAlarm();
 }
 function fireAlarm() {
@@ -1041,9 +1045,9 @@ const actions = {
     toast(s.kind === 'drop' ? 'Série dégressive' : s.kind === 'rp' ? 'Série rest-pause' : 'Série normale');
     save(); render();
   },
-  exSuper(el) { const ex = S.active.exercises[+el.dataset.ei]; ex.superset = !ex.superset; save(); render(); },
+  exSuper(el) { closePicker(); const ex = S.active.exercises[+el.dataset.ei]; ex.superset = !ex.superset; save(); render(); },
   jump(el) { document.getElementById('ex' + el.dataset.ei)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
-  exSwap(el) {
+  exSwap(el) { closePicker();
     const ei = +el.dataset.ei, ex = S.active.exercises[ei];
     openPicker(id => {
       if (!ex.sets.some(x => x.done)) { ex.exId = id; ex.sets.forEach(x => { x.kg = ''; x.reps = ''; }); }
@@ -1079,9 +1083,9 @@ const actions = {
     for (let i = ex.sets.length - 1; i >= 0; i--) if (!ex.sets[i].done) { ex.sets.splice(i, 1); break; }
     save(); render();
   },
-  exUp(el) { move(S.active.exercises, +el.dataset.ei, -1); save(); render(); },
-  exDown(el) { move(S.active.exercises, +el.dataset.ei, 1); save(); render(); },
-  exDel(el) { if (confirm('Retirer cet exercice de la séance ?')) { S.active.exercises.splice(+el.dataset.ei, 1); save(); render(); } },
+  exUp(el) { closePicker(); move(S.active.exercises, +el.dataset.ei, -1); save(); render(); },
+  exDown(el) { closePicker(); move(S.active.exercises, +el.dataset.ei, 1); save(); render(); },
+  exDel(el) { closePicker(); if (confirm('Retirer cet exercice de la séance ?')) { S.active.exercises.splice(+el.dataset.ei, 1); save(); render(); } },
   addSessionEx() {
     openPicker(id => {
       S.active.exercises.push(sessionExercise({ exId: id, note: '', sets: [1, 2, 3].map(() => ({ repsMin: 8, repsMax: 12, rest: 105, rpe: 8, note: '' })) }));
@@ -1142,6 +1146,20 @@ const actions = {
   // Sélecteur
   pick(el) { const cb = ui.onPick; closePicker(); cb?.(el.dataset.id); },
   pickClose() { closePicker(); },
+  exMenu(el) {
+    const ei = +el.dataset.ei, ex = S.active.exercises[ei], n = S.active.exercises.length;
+    const next = S.active.exercises[ei + 1];
+    const item = (a, ic, t, d, extra = '') => `<button class="opt" data-a="${a}" data-ei="${ei}" ${extra}><span class="oi">${ic}</span><span><b>${t}</b><small>${d}</small></span></button>`;
+    modal.hidden = false;
+    modal.innerHTML = `<div class="sheet"><div class="row sb"><b>${esc(findExercise(S, ex.exId).name)}</b><button class="btn sm ghost" data-a="pickClose">Fermer</button></div>
+      <a class="opt" href="#/exercise/${ex.exId}" data-a="pickClose"><span class="oi">📈</span><span><b>Voir ma progression</b><small>Courbes de charge et historique de cet exercice. Ne change rien à la séance.</small></span></a>
+      ${item('exSwap', '⇄', 'Remplacer l\'exercice', 'Machine prise ou douleur : choisis un autre exercice. Les séries déjà validées restent enregistrées.')}
+      ${next ? item('exSuper', '⛓', ex.superset ? 'Annuler le superset' : 'Superset avec le suivant', `Enchaîne avec « ${esc(findExercise(S, next.exId).name)} » sans repos entre les deux.`) : ''}
+      ${ei > 0 ? item('exUp', '↑', 'Monter', 'Faire cet exercice plus tôt dans la séance.') : ''}
+      ${ei < n - 1 ? item('exDown', '↓', 'Descendre', 'Faire cet exercice plus tard dans la séance.') : ''}
+      ${item('exDel', '✕', 'Retirer de la séance', 'Supprime l\'exercice (une confirmation est demandée).', 'style="color:#ff6b75"')}
+      <p class="muted small">Ces changements sont gardés pour la prochaine fois que tu fais ce programme.</p></div>`;
+  },
 
   // Corps
   async bodyTap(el, e) { const m = await muscleAt(el, e.clientX, e.clientY); if (m === null && !ui.selMuscle) return; ui.selMuscle = m && ui.selMuscle !== m ? m : null; if (!location.hash.startsWith('#/body')) go('#/body'); else { render(); document.querySelector('.card.hl')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } },
