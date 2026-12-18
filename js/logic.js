@@ -144,7 +144,7 @@ export function recommend(S, exId, idx, target, session, inc = 1, equip) {
   const step = S.settings.step || 0.25;
   const lp = lastPerf(S, exId, session?.id, equip);
   const low = (checkinScore(session?.checkin) ?? 3) <= 2;
-  if (!lp) return { kg: null, reps: lo, repsTxt: `${lo}-${hi}`, why: `Première fois : trouve une charge pour ${lo}-${hi} reps à RPE ${rpe}.` };
+  if (!lp) return { kg: null, reps: lo, repsTxt: `${lo}-${hi}`, why: `Première fois : trouve une charge pour ${lo}-${hi} reps à RPE ${fmtKg(rpe)}.` };
   const sets = lp.sets;
   const ref = sets[Math.min(idx, sets.length - 1)];
   const refKg = +ref.kg || 0, refReps = +ref.reps || 0, refRpe = ref.rpe === '' || ref.rpe == null ? null : +ref.rpe;
@@ -172,7 +172,7 @@ export function recommend(S, exId, idx, target, session, inc = 1, equip) {
     why = 'Proche de l\'échec la dernière fois → même charge, mêmes reps.';
   } else {
     reps = Math.min(hi, refReps + inc); repsTxt = `${reps}`;
-    why = `Même charge, +${inc} ${unit} (dernière fois ${fmtKg(refKg)} × ${refReps}${refRpe != null ? ' @' + refRpe : ''}).`;
+    why = `Même charge, +${inc} ${unit} (dernière fois ${fmtKg(refKg)} × ${refReps}${refRpe != null ? ' @' + fmtKg(refRpe) : ''}).`;
   }
   if (low) why += ' Forme basse aujourd\'hui : reste prudent.';
   return { kg: refKg > 0 ? kg : (refKg === 0 ? 0 : null), reps, repsTxt, why, ref };
@@ -242,7 +242,7 @@ export function recapText(S, from, to, label) {
   }
   for (const id in byEx) {
     const a = byEx[id], f = a[0], l = a[a.length - 1];
-    const delta = f.e && l.e ? ` (${l.e >= f.e ? '+' : ''}${((l.e / f.e - 1) * 100).toFixed(1)} %)` : '';
+    const delta = f.e && l.e ? ` (${l.e >= f.e ? '+' : ''}${fmtKg(Math.round((l.e / f.e - 1) * 1000) / 10)} %)` : '';
     const ov = v => v == null ? '–' : `${v >= 0 ? '+' : '−'}${fmtRest(Math.round(Math.abs(v)))}`;
     const [xid, eq] = id.split('|');
     L.push(`${findExercise(S, xid).name} (${(EQUIPMENT[eq] || eq || '').toLowerCase()}) : ${a.length} séance(s) · ${fmtKg(f.best.kg)}×${f.best.reps} → ${fmtKg(l.best.kg)}×${l.best.reps}${delta} · temps entre séries au-delà du repos prévu : ${ov(f.over)} → ${ov(l.over)}`);
@@ -253,13 +253,13 @@ export function recapText(S, from, to, label) {
   if (ms.length) {
     L.push('', '== MESURES ==');
     const daily = ms.filter(m => +m.weight > 0 && !MEASURES.some(([k]) => +m[k] > 0));
-    if (daily.length) L.push(`Pesées du matin (${daily.length}) : ${daily.map(m => `${new Date(m.date).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })} ${m.weight}`).join(' · ')} kg`);
+    if (daily.length) L.push(`Pesées du matin (${daily.length}) : ${daily.map(m => `${new Date(m.date).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })} ${fmtKg(m.weight)}`).join(' · ')} kg`);
     const height = +S.settings.height || null;
     for (const m of ms.filter(m => MEASURES.some(([k]) => +m[k] > 0))) {
       const x = analyse(m, height, +m.weight || +(daily.slice().sort((a, b) => Math.abs(new Date(a.date) - new Date(m.date)) - Math.abs(new Date(b.date) - new Date(m.date)))[0]?.weight) || null);
-      L.push(`Fiche du ${new Date(m.date).toLocaleDateString('fr-FR')} : ${MEASURES.filter(([k]) => +m[k] > 0).map(([k, n]) => `${n} ${m[k]} cm`).join(', ')}${x.weight ? ` · poids ${x.weight} kg` : ''}${x.bf != null ? ` · masse grasse estimée ${x.bf} % (gras ${x.fat} kg, maigre ${x.lean} kg)` : ''}${x.whtr != null ? ` · tour de ventre/taille ${x.whtr}` : ''}${m.note ? ' (' + m.note + ')' : ''}`);
+      L.push(`Fiche du ${new Date(m.date).toLocaleDateString('fr-FR')} : ${MEASURES.filter(([k]) => +m[k] > 0).map(([k, n]) => `${n} ${fmtKg(m[k])} cm`).join(', ')}${x.weight ? ` · poids ${fmtKg(x.weight)} kg` : ''}${x.bf != null ? ` · masse grasse estimée ${fmtKg(x.bf)} % (gras ${fmtKg(x.fat)} kg, maigre ${fmtKg(x.lean)} kg)` : ''}${x.whtr != null ? ` · tour de ventre/taille ${fmtKg(x.whtr)}` : ''}${m.note ? ' (' + m.note + ')' : ''}`);
     }
-    if (height) L.push(`Taille : ${height} cm`);
+    if (height) L.push(`Taille : ${fmtKg(height)} cm`);
   }
 
   // Détail des séances
@@ -277,7 +277,7 @@ export function recapText(S, from, to, label) {
         const pv = done[i - 1];
         const rest = x.restTaken ? (pv ? ` ⏸${fmtRest(x.restTaken)}/${fmtRest(+pv.rest || 0)}` : ` ↪${fmtRest(x.restTaken)}`) : '';
         const kind = x.kind === 'drop' ? ' [dégressive]' : x.kind === 'rp' ? ' [rest-pause]' : '';
-        return `${x.type === 'warmup' ? 'É ' : ''}${fmtKg(x.kg)}×${x.reps}${timed ? 's' : ''}${x.rpe !== '' && x.rpe != null ? '@' + x.rpe : ''}${kind}${x.pr ? ' 🏆' : ''}${rest}${x.note ? ' (' + x.note + ')' : ''}`;
+        return `${x.type === 'warmup' ? 'É ' : ''}${fmtKg(x.kg)}×${x.reps}${timed ? 's' : ''}${x.rpe !== '' && x.rpe != null ? '@' + fmtKg(x.rpe) : ''}${kind}${x.pr ? ' 🏆' : ''}${rest}${x.note ? ' (' + x.note + ')' : ''}`;
       });
       const tgt = ex.sets.find(x => x.type !== 'warmup')?.target;
       L.push(`• ${findExercise(S, ex.exId).name} (${(EQUIPMENT[equipOf(S, ex)] || '').toLowerCase()})${isUni(S, ex) ? ' (unilatéral : charge et reps par côté, temps entre séries = 2 côtés + repos)' : ''}${ex.superset ? ' (superset avec le suivant)' : ''}${tgt ? ` [cible ${ex.sets.filter(x => x.type !== 'warmup').length}×${tgt.repsMin}-${tgt.repsMax}]` : ''} : ${parts.join(', ')}${ex.note ? ' — ' + ex.note : ''}`);

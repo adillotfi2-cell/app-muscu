@@ -480,3 +480,4 @@ details.mhist { border-bottom: 1px solid var(--line); padding: 4px 0; } details.
 .eqc.on { background: var(--grad); color: #fff; border-color: transparent; box-shadow: 0 3px 12px rgba(255,77,46,.35); }
 .eqc.more { padding: 6px 10px; }
 .opt.on { border-color: var(--acc); }
+.sinfo .donel { color: #7ef0b5; font-weight: 700; }
