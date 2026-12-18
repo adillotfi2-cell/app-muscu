@@ -664,6 +664,8 @@ function weightCard() {
     </div>
     ${today ? `<div class="muted small">✔ Pesée enregistrée aujourd'hui : <b>${fmtKg(today.weight)} kg</b></div>` : '<div class="muted small">Pèse-toi le matin, à jeun, après être allé aux toilettes.</div>'}
     ${a7 != null ? `<div class="small" style="margin-top:6px">Moyenne 7 jours : <b>${fmtKg(Math.round(a7 * 10) / 10)} kg</b>${trend != null ? ` · <span class="muted">${trend >= 0 ? '+' : ''}${fmtKg(Math.round(trend * 10) / 10)} kg vs semaine d'avant</span>` : ''}</div>` : ''}
+    ${(() => { const c7 = finishedSessions(S).filter(x => Date.now() - new Date(x.start) < 7 * 864e5).flatMap(x => x.cardio || []);
+      return `<div class="small" style="margin-top:4px">🫀 Cardio 7 derniers jours : <b>${c7.length ? `${c7.length} fois · ${fmtKg(c7.reduce((a, c) => a + (+c.min || 0), 0))} min` : 'aucun'}</b></div>`; })()}
     ${pts.length >= 3 ? lineChart(pts, { unit: 'kg', color: '#5aa9ff', neutral: true, height: 90 }) : ''}
   </div>`;
 }

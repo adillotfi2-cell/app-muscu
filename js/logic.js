@@ -306,6 +306,31 @@ export function recapText(S, from, to, label) {
     if (height) L.push(`Taille : ${fmtKg(height)} cm`);
   }
 
+  // Cardio et poids semaine par semaine (pour voir si le cardio aide à perdre du poids)
+  L.push('', '== CARDIO ET POIDS PAR SEMAINE ==');
+  const allW = (S.measures || []).filter(m => +m.weight > 0);
+  const wAvg = (a, b) => avg(allW.filter(m => new Date(m.date) >= a && new Date(m.date) < b).map(m => +m.weight));
+  let cTot = 0;
+  for (const w of weeks) {
+    const we = new Date(w.getFullYear(), w.getMonth(), w.getDate() + 7);
+    const ss = finishedSessions(S).filter(x => new Date(x.start) >= w && new Date(x.start) < we);
+    const cs = ss.flatMap(x => x.cardio || []);
+    const mins = cs.reduce((a, c) => a + (+c.min || 0), 0), kcal = cs.reduce((a, c) => a + (+c.kcal || 0), 0);
+    cTot += mins;
+    const no = ss.filter(x => x.cardioAnswer === 'non' && !(x.cardio || []).length).length;
+    const wa = wAvg(w, we), wp = wAvg(new Date(w.getFullYear(), w.getMonth(), w.getDate() - 7), w);
+    if (!ss.length && wa == null) continue;
+    const label = `${w.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })} → ${new Date(we - 1).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })}`;
+    const by = Object.keys(CARDIO).map(k => { const v = cs.filter(c => c.machine === k); return v.length ? `${CARDIO[k].name.toLowerCase()} ${v.length}×` : ''; }).filter(Boolean).join(', ');
+    L.push(`Semaine ${label} : ${ss.length} séance(s) de muscu · cardio ${cs.length ? `${cs.length} fois, ${fmtKg(mins)} min (${by})${kcal ? `, ${fmtKg(kcal)} kcal affichées` : ''}` : 'aucun'}${no ? ` · ${no} « non » au cardio` : ''} · poids moyen ${wa != null ? fmtKg(Math.round(wa * 100) / 100) + ' kg' : 'non pesé'}${wa != null && wp != null ? ` (${wa - wp >= 0 ? '+' : '−'}${fmtKg(Math.round(Math.abs(wa - wp) * 100) / 100)} kg vs semaine d'avant)` : ''}`);
+  }
+  const wF = allW.filter(m => new Date(m.date) >= from && new Date(m.date) < to).sort((a, b) => new Date(a.date) - new Date(b.date));
+  if (wF.length >= 2) {
+    const d = +wF.at(-1).weight - +wF[0].weight;
+    L.push(`Sur la période : ${fmtKg(cTot)} min de cardio au total · poids ${fmtKg(wF[0].weight)} → ${fmtKg(wF.at(-1).weight)} kg (${d >= 0 ? '+' : '−'}${fmtKg(Math.round(Math.abs(d) * 100) / 100)} kg).`);
+  }
+  L.push('(à analyser : lien entre le cardio fait chaque semaine et l\'évolution du poids moyen ; le poids moyen sur 7 jours est plus fiable qu\'une pesée isolée)');
+
   // Détail des séances
   L.push('', '== DÉTAIL DES SÉANCES ==');
   for (const s of sessions) {
