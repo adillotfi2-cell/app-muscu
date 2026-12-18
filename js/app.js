@@ -267,7 +267,9 @@ function exerciseCard(ex, ei) {
             <span class="muted small">${tgt}${s.target.note ? ' · ' + esc(s.target.note) : ''}</span>
             ${prev ? `<span class="prev small">Dernière fois : <b>${fmtKg(prev.kg)} × ${prev.reps}</b>${prev.rpe !== '' && prev.rpe != null ? ' @' + prev.rpe : ''}</span>` : ''}
             ${s.pr ? `<span class="pr small">🏆 Record</span>` : ''}
-            ${s.done && s.restTaken ? `<span class="muted small">repos pris ${fmtRest(s.restTaken)}</span>` : ''}
+            ${s.done && s.restTaken ? (() => { const pv = ex.sets.slice(0, si).reverse().find(x => x.done); return pv
+              ? `<span class="small ${s.restTaken > (+pv.rest || 0) + 30 ? 'slow' : 'muted'}">⏱ repos réel ${fmtRest(s.restTaken)} (prévu ${fmtRest(+pv.rest || 0)})</span>`
+              : `<span class="muted small">⏱ ${fmtRest(s.restTaken)} depuis ta série précédente (changement d'exercice compris)</span>`; })() : ''}
           </div>
           ${rec ? `<div class="rec" data-a="applyRec" data-ei="${ei}" data-si="${si}">💡 <b>${rec.kg != null ? fmtKg(rec.kg) + ' kg × ' : ''}${rec.repsTxt || rec.reps}</b> — ${esc(rec.why)} <u>Appliquer</u></div>` : ''}
           <div class="sx">
@@ -1311,7 +1313,12 @@ document.addEventListener('change', e => {
 });
 
 // ------------------------------------------------------------------ Démarrage
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(console.warn);
+if ('serviceWorker' in navigator) {
+  // nouvelle version installée : on recharge tout de suite (les données sont déjà enregistrées)
+  const hadCtrl = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadCtrl && !window.__reloaded) { window.__reloaded = true; location.reload(); } });
+  navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(console.warn);
+}
 navigator.storage?.persist?.();
 keepAwake();
 render();
