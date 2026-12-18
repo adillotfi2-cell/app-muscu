@@ -199,7 +199,7 @@ export function recapText(S, from, to, label) {
   L.push(`Période : ${from.toLocaleDateString('fr-FR')} → ${new Date(to - 1).toLocaleDateString('fr-FR')}`);
   L.push(`Objectif : ${GOALS[S.settings.goal] || S.settings.goal} · pas de charge ${fmtKg(S.settings.step)} kg · séries indirectes comptées ×${S.settings.secondaryWeight}`);
   L.push(`Séances terminées : ${sessions.length}`);
-  if (!sessions.length) return L.join('\n');
+
 
   // Par créneau
   L.push('', '== PAR CRÉNEAU HORAIRE ==');
@@ -210,7 +210,7 @@ export function recapText(S, from, to, label) {
     const ci = avg(ss.map(s => checkinScore(s.checkin)));
     const pi = avg(ss.map(s => perfIdx[s.id]));
     const dur = avg(ss.map(s => sessionStats(S, s).dur / 60000));
-    L.push(`${SLOTS[k]} : ${ss.length} séance(s) · forme moy. ${ci != null ? ci.toFixed(1) + '/5' : '–'} · perf relative ${pi != null ? Math.round(pi * 100) + ' %' : '–'} · durée moy. ${dur != null ? Math.round(dur) + ' min' : '–'}`);
+    L.push(`${SLOTS[k]} : ${ss.length} séance(s) · forme moy. ${ci != null ? ciPct(ci) + ' %' : '–'} · perf relative ${pi != null ? Math.round(pi * 100) + ' %' : '–'} · durée moy. ${dur != null ? Math.round(dur) + ' min' : '–'}`);
   }
   L.push('(perf relative = 1RM estimé de chaque exercice comparé à sa moyenne sur la période)');
 
@@ -233,12 +233,14 @@ export function recapText(S, from, to, label) {
   for (const s of sessions) for (const ex of s.exercises) {
     const w = doneWork(ex); if (!w.length) continue;
     const best = w.reduce((b, x) => e1rm(+x.kg, +x.reps) > e1rm(+b.kg, +b.reps) ? x : b, w[0]);
-    (byEx[ex.exId] ||= []).push({ d: s.start, best, e: e1rm(+best.kg, +best.reps), n: w.length });
+    const gaps = w.map((x, i) => i && x.restTaken ? x.restTaken - (+w[i - 1].rest || 0) : null).filter(v => v != null);
+    (byEx[ex.exId] ||= []).push({ d: s.start, best, e: e1rm(+best.kg, +best.reps), n: w.length, over: gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : null });
   }
   for (const id in byEx) {
     const a = byEx[id], f = a[0], l = a[a.length - 1];
     const delta = f.e && l.e ? ` (${l.e >= f.e ? '+' : ''}${((l.e / f.e - 1) * 100).toFixed(1)} %)` : '';
-    L.push(`${findExercise(S, id).name} : ${a.length} séance(s) · ${fmtKg(f.best.kg)}×${f.best.reps} → ${fmtKg(l.best.kg)}×${l.best.reps}${delta}`);
+    const ov = v => v == null ? '–' : `${v >= 0 ? '+' : '−'}${fmtRest(Math.round(Math.abs(v)))}`;
+    L.push(`${findExercise(S, id).name} : ${a.length} séance(s) · ${fmtKg(f.best.kg)}×${f.best.reps} → ${fmtKg(l.best.kg)}×${l.best.reps}${delta} · temps entre séries au-delà du repos prévu : ${ov(f.over)} → ${ov(l.over)}`);
   }
 
   // Mesures
@@ -265,14 +267,21 @@ export function recapText(S, from, to, label) {
     for (const ex of s.exercises) {
       const done = ex.sets.filter(x => x.done);
       if (!done.length) { L.push(`• ${findExercise(S, ex.exId).name} : non fait`); continue; }
-      const parts = done.map(x => `${x.type === 'warmup' ? 'É ' : ''}${fmtKg(x.kg)}×${x.reps}${x.rpe !== '' && x.rpe != null ? '@' + x.rpe : ''}${x.restTaken ? ' r' + x.restTaken + 's' : ''}${x.note ? ' (' + x.note + ')' : ''}`);
+      const timed = findExercise(S, ex.exId).mode === 'time';
+      const parts = done.map((x, i) => {
+        const pv = done[i - 1];
+        const rest = x.restTaken ? (pv ? ` ⏸${fmtRest(x.restTaken)}/${fmtRest(+pv.rest || 0)}` : ` ↪${fmtRest(x.restTaken)}`) : '';
+        const kind = x.kind === 'drop' ? ' [dégressive]' : x.kind === 'rp' ? ' [rest-pause]' : '';
+        return `${x.type === 'warmup' ? 'É ' : ''}${fmtKg(x.kg)}×${x.reps}${timed ? 's' : ''}${x.rpe !== '' && x.rpe != null ? '@' + x.rpe : ''}${kind}${x.pr ? ' 🏆' : ''}${rest}${x.note ? ' (' + x.note + ')' : ''}`;
+      });
       const tgt = ex.sets.find(x => x.type !== 'warmup')?.target;
-      L.push(`• ${findExercise(S, ex.exId).name}${isUni(S, ex) ? ' (unilatéral : charge et reps par côté, temps entre séries = 2 côtés + repos)' : ''}${tgt ? ` [cible ${ex.sets.filter(x => x.type !== 'warmup').length}×${tgt.repsMin}-${tgt.repsMax}]` : ''} : ${parts.join(', ')}${ex.note ? ' — ' + ex.note : ''}`);
+      L.push(`• ${findExercise(S, ex.exId).name}${isUni(S, ex) ? ' (unilatéral : charge et reps par côté, temps entre séries = 2 côtés + repos)' : ''}${ex.superset ? ' (superset avec le suivant)' : ''}${tgt ? ` [cible ${ex.sets.filter(x => x.type !== 'warmup').length}×${tgt.repsMin}-${tgt.repsMax}]` : ''} : ${parts.join(', ')}${ex.note ? ' — ' + ex.note : ''}`);
     }
     if (s.note) L.push(`Note de séance : ${s.note}`);
     L.push(`Total : ${st.sets} séries de travail, ${Math.round(st.tonnage)} kg soulevés`);
   }
-  L.push('', 'Légende : kg×reps@RPE, rXXs = repos réellement pris, É = échauffement.');
+  L.push('', 'Légende : kg×reps@RPE · ⏸réel/prévu = temps mesuré entre la validation de la série précédente et celle-ci (comprend l\'exécution de la série, et les 2 côtés en unilatéral) / repos prévu · ↪ = temps depuis la dernière série de l\'exercice précédent (changement de machine) · 🏆 = record · É = échauffement.',
+    'À analyser : une hausse de charge accompagnée de repos nettement plus longs que prévu n\'est pas forcément une vraie progression (repos allongés = appel, message, travail en parallèle).');
   return L.join('\n');
 }
 

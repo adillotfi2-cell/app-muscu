@@ -271,9 +271,6 @@ function exerciseCard(ex, ei) {
             <span class="muted small">${tgt}${s.target.note ? ' · ' + esc(s.target.note) : ''}</span>
             ${prev ? `<span class="prev small">Dernière fois : <b>${fmtKg(prev.kg)} × ${prev.reps}</b>${prev.rpe !== '' && prev.rpe != null ? ' @' + prev.rpe : ''}</span>` : ''}
             ${s.pr ? `<span class="pr small">🏆 Record</span>` : ''}
-            ${s.done && s.restTaken ? (() => { const pv = ex.sets.slice(0, si).reverse().find(x => x.done); return pv
-              ? (() => { const eff = Math.round((+s.reps || 10) * 4 * (uni ? 2 : 1) + (uni ? 5 : 0)); return `<span class="small ${s.restTaken > (+pv.rest || 0) + eff + 30 ? 'slow' : 'muted'}">⏱ ${fmtRest(s.restTaken)} entre 2 séries · repos prévu ${fmtRest(+pv.rest || 0)} + effort${uni ? ' des 2 côtés' : ''} ≈ ${fmtRest(eff)}</span>`; })()
-              : `<span class="muted small">⏱ ${fmtRest(s.restTaken)} depuis ta série précédente (changement d'exercice compris)</span>`; })() : ''}
           </div>
           ${rec ? `<div class="rec" data-a="applyRec" data-ei="${ei}" data-si="${si}">💡 <b>${rec.kg != null ? fmtKg(rec.kg) + ' kg × ' : ''}${rec.repsTxt || rec.reps}</b> — ${esc(rec.why)} <u>Appliquer</u></div>` : ''}
           <div class="sx">
@@ -545,7 +542,7 @@ function viewSessionDetail(id) {
   </div>
   ${s.exercises.map(ex => { const e = findExercise(S, ex.exId); const d = ex.sets.filter(x => x.done); return `<div class="card">
     <a href="#/exercise/${ex.exId}"><b>${esc(e.name)}</b></a>${d.length ? '' : ' <span class="tag">non fait</span>'}
-    ${d.map(x => `<div class="row sb small"><span>${x.type === 'warmup' ? 'É' : 'Série'} : ${fmtKg(x.kg)} kg × ${x.reps}${x.rpe !== '' && x.rpe != null ? ' @' + x.rpe : ''}</span><span class="muted">${x.doneAt ? fmtTime(x.doneAt) : ''}${x.restTaken ? ' · repos ' + fmtRest(x.restTaken) : ''}</span></div>${x.note ? `<div class="muted small">↳ ${esc(x.note)}</div>` : ''}`).join('')}
+    ${d.map(x => `<div class="row sb small"><span>${x.type === 'warmup' ? 'É' : 'Série'} : ${fmtKg(x.kg)} kg × ${x.reps}${x.rpe !== '' && x.rpe != null ? ' @' + x.rpe : ''}</span><span class="muted">${x.doneAt ? fmtTime(x.doneAt) : ''}</span></div>${x.note ? `<div class="muted small">↳ ${esc(x.note)}</div>` : ''}`).join('')}
     ${ex.note ? `<div class="pnote">${esc(ex.note)}</div>` : ''}</div>`; }).join('')}
   ${s.note ? `<div class="card">${esc(s.note)}</div>` : ''}
   <a class="btn ghost" href="#/summary/${s.id}">Voir le bilan</a>
