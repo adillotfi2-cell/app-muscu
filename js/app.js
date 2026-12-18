@@ -190,11 +190,18 @@ function syncProgram(A) {
   }).filter(Boolean);
   return JSON.stringify(p.exercises) !== before;
 }
+// Réglages de l'exercice (matériel, unilatéral) : ceux du programme s'ils y sont, sinon ceux de la dernière fois
+// où tu as fait cet exercice, quel que soit le programme
+function lastSetup(pe) {
+  const prev = finishedSessions(S).flatMap(s => s.exercises).find(e => e.exId === pe.exId && (e.equip || e.uni != null)) || {};
+  const equip = pe.equip || prev.equip, uni = pe.uni ?? prev.uni;
+  return { ...(equip ? { equip } : {}), ...(uni != null ? { uni } : {}) };
+}
 function sessionExercise(pe) {
   const sets = [];
   if (S.settings.autoWarmup) sets.push(makeSet('warmup', { repsMin: 8, repsMax: 10, rest: 60, rpe: 5, note: '' }));
   pe.sets.forEach(t => sets.push(makeSet('work', t)));
-  return { exId: pe.exId, pnote: pe.note || '', optional: !!pe.optional, superset: !!pe.superset, ...(pe.uni != null ? { uni: pe.uni } : {}), ...(pe.equip ? { equip: pe.equip } : {}), note: '', sets };
+  return { exId: pe.exId, pnote: pe.note || '', optional: !!pe.optional, superset: !!pe.superset, ...lastSetup(pe), note: '', sets };
 }
 
 function recFor(ex, si) {
@@ -1069,11 +1076,11 @@ const actions = {
   exSwap(el) { closePicker();
     const ei = +el.dataset.ei, ex = S.active.exercises[ei];
     openPicker(id => {
-      if (!ex.sets.some(x => x.done)) { ex.exId = id; ex.sets.forEach(x => { x.kg = ''; x.reps = ''; }); }
+      if (!ex.sets.some(x => x.done)) { ex.exId = id; delete ex.equip; delete ex.uni; Object.assign(ex, lastSetup({ exId: id })); ex.sets.forEach(x => { x.kg = ''; x.reps = ''; }); }
       else {
         const rest = ex.sets.filter(x => !x.done);
         ex.sets = ex.sets.filter(x => x.done);
-        S.active.exercises.splice(ei + 1, 0, { exId: id, pnote: '', optional: false, note: '', sets: rest.length ? rest : [makeSet('work', { repsMin: 8, repsMax: 12, rest: 105, rpe: 8, note: '' })] });
+        S.active.exercises.splice(ei + 1, 0, { exId: id, ...lastSetup({ exId: id }), pnote: '', optional: false, note: '', sets: rest.length ? rest : [makeSet('work', { repsMin: 8, repsMax: 12, rest: 105, rpe: 8, note: '' })] });
       }
       save(); render();
     });
