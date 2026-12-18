@@ -8,7 +8,7 @@ import { lineChart, radarChart } from './charts.js';
 import {
   SLOTS, CHECKIN, ciPct, fmtCi, slotOf, fmtKg, fmtDate, fmtTime, fmtDT, fmtDur, fmtRest, checkinScore, doneWork,
   finishedSessions, weekBounds, volume, muscleState, statusOf, nextProgram, recoveryWarnings,
-  lastPerf, recommend, isUni, warmupRec, sessionStats, recapText, e1rm,
+  lastPerf, recommend, isUni, equipOf, warmupRec, sessionStats, recapText, e1rm,
 } from './logic.js';
 
 let S = load();
@@ -180,7 +180,7 @@ function syncProgram(A) {
     if (!works.length) return null;
     const pe = old.find(o => o.exId === ex.exId) || { note: ex.pnote || '' };
     return {
-      ...pe, exId: ex.exId, optional: !!ex.optional, superset: !!ex.superset, ...(ex.uni != null ? { uni: ex.uni } : {}),
+      ...pe, exId: ex.exId, optional: !!ex.optional, superset: !!ex.superset, ...(ex.uni != null ? { uni: ex.uni } : {}), ...(ex.equip ? { equip: ex.equip } : {}),
       sets: works.map(x => {
         const t = { ...x.target, rest: x.rest === '' || x.rest == null ? x.target.rest : +x.rest };
         if (x.kind && x.kind !== 'normal') t.kind = x.kind; else delete t.kind;
@@ -194,7 +194,7 @@ function sessionExercise(pe) {
   const sets = [];
   if (S.settings.autoWarmup) sets.push(makeSet('warmup', { repsMin: 8, repsMax: 10, rest: 60, rpe: 5, note: '' }));
   pe.sets.forEach(t => sets.push(makeSet('work', t)));
-  return { exId: pe.exId, pnote: pe.note || '', optional: !!pe.optional, superset: !!pe.superset, ...(pe.uni != null ? { uni: pe.uni } : {}), note: '', sets };
+  return { exId: pe.exId, pnote: pe.note || '', optional: !!pe.optional, superset: !!pe.superset, ...(pe.uni != null ? { uni: pe.uni } : {}), ...(pe.equip ? { equip: pe.equip } : {}), note: '', sets };
 }
 
 function recFor(ex, si) {
@@ -202,10 +202,10 @@ function recFor(ex, si) {
   const works = ex.sets.filter(x => x.type !== 'warmup');
   if (set.type === 'warmup') {
     const firstWork = works[0];
-    return warmupRec(S, firstWork ? recommend(S, ex.exId, 0, firstWork.target, S.active) : null);
+    return warmupRec(S, firstWork ? recommend(S, ex.exId, 0, firstWork.target, S.active, 1, equipOf(S, ex)) : null);
   }
   const timed = findExercise(S, ex.exId).mode === 'time';
-  const rec = recommend(S, ex.exId, works.indexOf(set), set.target, S.active, timed ? 5 : 1);
+  const rec = recommend(S, ex.exId, works.indexOf(set), set.target, S.active, timed ? 5 : 1, equipOf(S, ex));
   if (set.kind === 'drop') {
     const prev = [...ex.sets.slice(0, si)].reverse().find(x => x.done && +x.kg > 0);
     if (prev) return { kg: Math.max(0, Math.round(prev.kg * 0.8 / (S.settings.step || 0.25)) * (S.settings.step || 0.25)), reps: rec.reps, repsTxt: 'max', why: 'Dégressive : −20 % et enchaîne sans repos jusqu\'à l\'échec technique.' };
@@ -216,6 +216,7 @@ function recFor(ex, si) {
 const KINDS = { normal: '', drop: 'D', rp: 'RP' };
 
 // Chrono de séance h:mm:ss, mis à jour chaque seconde
+const EQ_ICON = { H: '🏋️', P: '🪢', M: '⚙️', B: '➖', S: '🏗️', C: '🤸', K: '🔔', E: '〰️', X: '•' };
 const fmtChrono = ms => { const t = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0'); };
 const chronoText = A => A.workStart ? fmtChrono(Date.now() - new Date(A.workStart)) : 'Échauffement ' + fmtChrono(Date.now() - new Date(A.start));
 setInterval(() => { const el = document.getElementById('elapsed'); if (el && S.active) el.textContent = chronoText(S.active); }, 1000);
@@ -239,7 +240,8 @@ function viewSession() {
 
 function exerciseCard(ex, ei) {
   const e = findExercise(S, ex.exId);
-  const lp = lastPerf(S, ex.exId, S.active.id);
+  const eq = equipOf(S, ex);
+  const lp = lastPerf(S, ex.exId, S.active.id, eq);
   const allDone = ex.sets.length && ex.sets.every(s => s.done);
   const total = S.active.exercises.length;
   let wn = 0;
@@ -250,8 +252,9 @@ function exerciseCard(ex, ei) {
       <div class="muted small">${muscleNames(e.primary)}${e.secondary.length ? ' · <i>' + muscleNames(e.secondary) + '</i>' : ''}</div></div>
       <button class="optbtn" data-a="exMenu" data-ei="${ei}">${ex.superset ? '⛓ ' : ''}Options ⋯</button></div>
     <button class="unitog ${uni ? 'on' : ''}" data-a="exUni" data-ei="${ei}"><span class="sw"><i></i></span><span><b>${uni ? 'Unilatéral' : 'Bilatéral'}</b><small>${uni ? 'un côté puis l\'autre · charge et reps par côté' : 'les deux côtés en même temps'}</small></span></button>
+    <div class="eqrow"><span>Matériel</span>${[...new Set(['H', 'P', 'M', 'B', eq])].map(k => `<button class="eqc ${k === eq ? 'on' : ''}" data-a="exEquip" data-ei="${ei}" data-v="${k}">${EQ_ICON[k] || ''} ${EQUIPMENT[k]}</button>`).join('')}<button class="eqc more" data-a="exEquipMore" data-ei="${ei}">…</button></div>
     ${ex.pnote ? `<div class="pnote">📌 ${esc(ex.pnote)}</div>` : ''}
-    ${lp ? `<div class="last">Dernière fois : ${fmtDate(lp.session.start)}, ${SLOTS[lp.session.slot]}</div>` : '<div class="last">Première fois sur cet exercice.</div>'}
+    ${lp ? `<div class="last">Dernière fois : ${fmtDate(lp.session.start)}, ${SLOTS[lp.session.slot]}</div>` : `<div class="last">Première fois sur cet exercice avec ce matériel (${EQUIPMENT[eq].toLowerCase()}).</div>`}
     <div class="sets">
       ${ex.sets.map((s, si) => {
         const rec = s.done ? null : recFor(ex, si);
@@ -299,11 +302,12 @@ function exerciseStrip() {
 }
 
 // Records : meilleur 1RM estimé et charge max avant la série
-function bestBefore(exId, uptoSet) {
+function bestBefore(exId, uptoSet, equip) {
   let e = 0, kg = 0, any = false;
+  const same = ex => ex.exId === exId && (!equip || equipOf(S, ex) === equip);
   const scan = sets => { for (const x of sets) { if (x === uptoSet) return true; if (x.done && x.type !== 'warmup') { any = true; e = Math.max(e, e1rm(+x.kg, +x.reps)); kg = Math.max(kg, +x.kg || 0); } } return false; };
-  for (const s of S.sessions) if (s.end) for (const ex of s.exercises) if (ex.exId === exId) scan(ex.sets);
-  if (S.active) for (const ex of S.active.exercises) if (ex.exId === exId && scan(ex.sets)) break;
+  for (const s of S.sessions) if (s.end) for (const ex of s.exercises) if (same(ex)) scan(ex.sets);
+  if (S.active) for (const ex of S.active.exercises) if (same(ex) && scan(ex.sets)) break;
   return { e, kg, any };
 }
 
@@ -419,6 +423,7 @@ function viewProgram(pid) {
       <div class="row"><button class="btn sm ghost" data-a="peSwap" data-pid="${p.id}" data-ei="${ei}">Changer d'exercice</button>
         <label class="chk"><input type="checkbox" data-f="pe.optional" data-pid="${p.id}" data-ei="${ei}" ${pe.optional ? 'checked' : ''}> Facultatif</label>
         <label class="chk"><input type="checkbox" data-f="pe.superset" data-pid="${p.id}" data-ei="${ei}" ${pe.superset ? 'checked' : ''}> Superset avec le suivant</label>
+        <label>Matériel<select data-f="pe.equip" data-pid="${p.id}" data-ei="${ei}">${Object.entries(EQUIPMENT).map(([k, n]) => `<option value="${k}" ${(pe.equip || findExercise(S, pe.exId).equip) === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
         <label class="chk"><input type="checkbox" data-f="pe.uni" data-pid="${p.id}" data-ei="${ei}" ${(pe.uni ?? /unilat/i.test(findExercise(S, pe.exId).name)) ? 'checked' : ''}> Unilatéral (un côté puis l'autre)</label></div>
       <input data-f="pe.note" data-pid="${p.id}" data-ei="${ei}" value="${esc(pe.note)}" placeholder="Consigne (variante, technique…)">
       <div class="psets">
@@ -939,7 +944,7 @@ const actions = {
     const prev = S.active.exercises.flatMap(e => e.sets).filter(x => x.done && x.doneAt).map(x => new Date(x.doneAt).getTime()).sort((a, b) => b - a)[0];
     let pr = null;
     if (s.type !== 'warmup') {
-      const b = bestBefore(ex.exId, s);
+      const b = bestBefore(ex.exId, s, equipOf(S, ex));
       const e = e1rm(+s.kg, +s.reps);
       if (b.any && +s.kg > b.kg) pr = `Nouveau record de charge : ${fmtKg(s.kg)} kg`;
       else if (b.any && e > b.e + 0.01) pr = `Nouveau record : 1RM estimé ${fmtKg(Math.round(e * 10) / 10)} kg`;
@@ -1049,6 +1054,14 @@ const actions = {
     if (s.kind !== 'normal') s.rest = 0; else s.rest = s.target.rest;
     toast(s.kind === 'drop' ? 'Série dégressive' : s.kind === 'rp' ? 'Série rest-pause' : 'Série normale');
     save(); render();
+  },
+  exEquip(el) { closePicker(); const ex = S.active.exercises[+el.dataset.ei]; ex.equip = el.dataset.v; save(); render(); toast(`${EQUIPMENT[ex.equip]} : retenu pour la prochaine fois`); },
+  exEquipMore(el) {
+    const ei = +el.dataset.ei, eq = equipOf(S, S.active.exercises[ei]);
+    modal.hidden = false;
+    modal.innerHTML = `<div class="sheet"><div class="row sb"><b>Matériel utilisé</b><button class="btn sm ghost" data-a="pickClose">Fermer</button></div>
+      <p class="muted small">Les charges, conseils et records sont comparés uniquement avec les séances faites avec le même matériel.</p>
+      ${Object.entries(EQUIPMENT).map(([k, n]) => `<button class="opt ${k === eq ? 'on' : ''}" data-a="exEquip" data-ei="${ei}" data-v="${k}"><span class="oi">${EQ_ICON[k] || '•'}</span><span><b>${n}</b></span></button>`).join('')}</div>`;
   },
   exUni(el) { const ex = S.active.exercises[+el.dataset.ei]; ex.uni = !isUni(S, ex); save(); render(); },
   exSuper(el) { closePicker(); const ex = S.active.exercises[+el.dataset.ei]; ex.superset = !ex.superset; save(); render(); },

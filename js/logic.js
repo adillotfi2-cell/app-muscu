@@ -117,10 +117,14 @@ export function recoveryWarnings(S, program) {
   return [...out].map(([m, age]) => `${MUSCLES[m]} travaillés il y a ${Math.round(age / 3600e3)} h`);
 }
 
-export function lastPerf(S, exId, excludeId) {
+// Matériel utilisé pour cet exercice dans la séance (sinon celui de la bibliothèque)
+export const equipOf = (S, ex) => ex.equip || findExercise(S, ex.exId).equip;
+
+// Dernière perf du même exercice ; avec equip, seulement sur le même matériel (charges comparables)
+export function lastPerf(S, exId, excludeId, equip) {
   for (const s of finishedSessions(S)) {
     if (s.id === excludeId) continue;
-    const ex = s.exercises.find(e => e.exId === exId);
+    const ex = s.exercises.find(e => e.exId === exId && (!equip || equipOf(S, e) === equip));
     if (ex && doneWork(ex).length) return { session: s, sets: doneWork(ex) };
   }
   return null;
@@ -134,11 +138,11 @@ function roundStep(v, step, mode) {
 export const e1rm = (kg, reps) => kg > 0 && reps > 0 ? kg * (1 + reps / 30) : 0;
 
 // Conseil pour la série de travail n° idx (0-based)
-export function recommend(S, exId, idx, target, session, inc = 1) {
+export function recommend(S, exId, idx, target, session, inc = 1, equip) {
   const unit = inc === 1 ? 'rep' : 's';
   const lo = target.repsMin, hi = target.repsMax, rpe = target.rpe || 8;
   const step = S.settings.step || 0.25;
-  const lp = lastPerf(S, exId, session?.id);
+  const lp = lastPerf(S, exId, session?.id, equip);
   const low = (checkinScore(session?.checkin) ?? 3) <= 2;
   if (!lp) return { kg: null, reps: lo, repsTxt: `${lo}-${hi}`, why: `Première fois : trouve une charge pour ${lo}-${hi} reps à RPE ${rpe}.` };
   const sets = lp.sets;
@@ -234,13 +238,14 @@ export function recapText(S, from, to, label) {
     const w = doneWork(ex); if (!w.length) continue;
     const best = w.reduce((b, x) => e1rm(+x.kg, +x.reps) > e1rm(+b.kg, +b.reps) ? x : b, w[0]);
     const gaps = w.map((x, i) => i && x.restTaken ? x.restTaken - (+w[i - 1].rest || 0) : null).filter(v => v != null);
-    (byEx[ex.exId] ||= []).push({ d: s.start, best, e: e1rm(+best.kg, +best.reps), n: w.length, over: gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : null });
+    (byEx[ex.exId + '|' + equipOf(S, ex)] ||= []).push({ d: s.start, best, e: e1rm(+best.kg, +best.reps), n: w.length, over: gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : null });
   }
   for (const id in byEx) {
     const a = byEx[id], f = a[0], l = a[a.length - 1];
     const delta = f.e && l.e ? ` (${l.e >= f.e ? '+' : ''}${((l.e / f.e - 1) * 100).toFixed(1)} %)` : '';
     const ov = v => v == null ? '–' : `${v >= 0 ? '+' : '−'}${fmtRest(Math.round(Math.abs(v)))}`;
-    L.push(`${findExercise(S, id).name} : ${a.length} séance(s) · ${fmtKg(f.best.kg)}×${f.best.reps} → ${fmtKg(l.best.kg)}×${l.best.reps}${delta} · temps entre séries au-delà du repos prévu : ${ov(f.over)} → ${ov(l.over)}`);
+    const [xid, eq] = id.split('|');
+    L.push(`${findExercise(S, xid).name} (${(EQUIPMENT[eq] || eq || '').toLowerCase()}) : ${a.length} séance(s) · ${fmtKg(f.best.kg)}×${f.best.reps} → ${fmtKg(l.best.kg)}×${l.best.reps}${delta} · temps entre séries au-delà du repos prévu : ${ov(f.over)} → ${ov(l.over)}`);
   }
 
   // Mesures
@@ -275,7 +280,7 @@ export function recapText(S, from, to, label) {
         return `${x.type === 'warmup' ? 'É ' : ''}${fmtKg(x.kg)}×${x.reps}${timed ? 's' : ''}${x.rpe !== '' && x.rpe != null ? '@' + x.rpe : ''}${kind}${x.pr ? ' 🏆' : ''}${rest}${x.note ? ' (' + x.note + ')' : ''}`;
       });
       const tgt = ex.sets.find(x => x.type !== 'warmup')?.target;
-      L.push(`• ${findExercise(S, ex.exId).name}${isUni(S, ex) ? ' (unilatéral : charge et reps par côté, temps entre séries = 2 côtés + repos)' : ''}${ex.superset ? ' (superset avec le suivant)' : ''}${tgt ? ` [cible ${ex.sets.filter(x => x.type !== 'warmup').length}×${tgt.repsMin}-${tgt.repsMax}]` : ''} : ${parts.join(', ')}${ex.note ? ' — ' + ex.note : ''}`);
+      L.push(`• ${findExercise(S, ex.exId).name} (${(EQUIPMENT[equipOf(S, ex)] || '').toLowerCase()})${isUni(S, ex) ? ' (unilatéral : charge et reps par côté, temps entre séries = 2 côtés + repos)' : ''}${ex.superset ? ' (superset avec le suivant)' : ''}${tgt ? ` [cible ${ex.sets.filter(x => x.type !== 'warmup').length}×${tgt.repsMin}-${tgt.repsMax}]` : ''} : ${parts.join(', ')}${ex.note ? ' — ' + ex.note : ''}`);
     }
     if (s.note) L.push(`Note de séance : ${s.note}`);
     L.push(`Total : ${st.sets} séries de travail, ${Math.round(st.tonnage)} kg soulevés`);
