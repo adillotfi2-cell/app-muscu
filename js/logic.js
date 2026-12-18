@@ -195,6 +195,44 @@ export function sessionStats(S, s) {
 }
 
 // ---------- Récapitulatif texte pour analyse ----------
+// ------------------------------------------------------------------ Cardio (machines de salle)
+// [clé, libellé, unité, pas, aide]
+export const CARDIO = {
+  tapis: { name: 'Tapis de marche', icon: '🚶', fields: [
+    ['min', 'Durée', 'min', 1, ''],
+    ['speed', 'Vitesse', 'km/h', 0.1, 'Celle affichée par le tapis.'],
+    ['incline', 'Inclinaison', '%', 0.5, 'La pente : 0 = plat, souvent jusqu\'à 15 %.'],
+    ['km', 'Distance', 'km', 0.01, 'Facultatif.'],
+    ['hr', 'Fréquence cardiaque moy.', 'bpm', 1, 'Facultatif (capteurs des poignées ou montre).'],
+    ['kcal', 'Calories affichées', 'kcal', 5, 'Facultatif, approximatif.'],
+  ] },
+  velo: { name: 'Vélo', icon: '🚴', fields: [
+    ['min', 'Durée', 'min', 1, ''],
+    ['watts', 'Puissance moyenne', 'W', 5, 'En watts : la force que tu produis. Le chiffre « W » ou « Watts » de l\'écran.'],
+    ['level', 'Niveau de résistance', 'niv.', 1, 'Le niveau choisi sur le vélo (souvent 1 à 20 ou 25).'],
+    ['rpm', 'Cadence', 'tr/min', 1, 'Tours de pédale par minute (RPM).'],
+    ['km', 'Distance', 'km', 0.1, 'Facultatif.'],
+    ['hr', 'Fréquence cardiaque moy.', 'bpm', 1, 'Facultatif.'],
+    ['kcal', 'Calories affichées', 'kcal', 5, 'Facultatif, approximatif.'],
+  ] },
+  rameur: { name: 'Rameur', icon: '🚣', fields: [
+    ['min', 'Durée', 'min', 1, ''],
+    ['m', 'Distance', 'm', 50, 'En mètres.'],
+    ['split', 'Allure /500 m', 'm:ss', 0, 'Le temps pour 500 m, en gros sur l\'écran (ex. 2:05). Plus il est bas, plus tu vas vite.'],
+    ['watts', 'Puissance moyenne', 'W', 5, 'Facultatif.'],
+    ['spm', 'Cadence', 'coups/min', 1, 'Coups de rame par minute (SPM), souvent 20 à 30.'],
+    ['damper', 'Résistance (damper)', '1-10', 1, 'La molette sur le côté de la roue.'],
+    ['hr', 'Fréquence cardiaque moy.', 'bpm', 1, 'Facultatif.'],
+    ['kcal', 'Calories affichées', 'kcal', 5, 'Facultatif, approximatif.'],
+  ] },
+};
+export function cardioText(c) {
+  const m = CARDIO[c.machine]; if (!m) return '';
+  const parts = m.fields.filter(([k]) => c[k] !== '' && c[k] != null).map(([k, l, u]) =>
+    k === 'min' ? `${fmtKg(c[k])} min` : k === 'split' ? `${c[k]} /500 m` : k === 'incline' ? `inclinaison ${fmtKg(c[k])} %` : k === 'level' ? `niveau ${fmtKg(c[k])}` : k === 'damper' ? `damper ${fmtKg(c[k])}` : `${fmtKg(c[k])} ${u}`);
+  return `${m.name} : ${parts.join(' · ') || 'paramètres non notés'}${c.note ? ' (' + c.note + ')' : ''}`;
+}
+
 export function recapText(S, from, to, label) {
   const sessions = finishedSessions(S).filter(s => new Date(s.start) >= from && new Date(s.start) < to).reverse();
   const L = [];
@@ -203,6 +241,12 @@ export function recapText(S, from, to, label) {
   L.push(`Période : ${from.toLocaleDateString('fr-FR')} → ${new Date(to - 1).toLocaleDateString('fr-FR')}`);
   L.push(`Objectif : ${GOALS[S.settings.goal] || S.settings.goal} · pas de charge ${fmtKg(S.settings.step)} kg · séries indirectes comptées ×${S.settings.secondaryWeight}`);
   L.push(`Séances terminées : ${sessions.length}`);
+  const cd = sessions.flatMap(s => s.cardio || []);
+  if (sessions.length) {
+    const asked = sessions.filter(s => s.cardioAnswer || (s.cardio || []).length).length;
+    const by = Object.keys(CARDIO).map(k => { const v = cd.filter(c => c.machine === k); return v.length ? `${CARDIO[k].name} ${v.length}× (${fmtKg(v.reduce((a, c) => a + (+c.min || 0), 0))} min)` : ''; }).filter(Boolean);
+    L.push(`Cardio après séance : ${by.length ? by.join(', ') : 'aucun'}${asked ? ` · oui ${sessions.filter(s => (s.cardio || []).length || s.cardioAnswer === 'oui').length}/${asked} fois quand la question a été posée` : ''}`);
+  }
 
 
   // Par créneau
@@ -282,6 +326,9 @@ export function recapText(S, from, to, label) {
       const tgt = ex.sets.find(x => x.type !== 'warmup')?.target;
       L.push(`• ${findExercise(S, ex.exId).name} (${(EQUIPMENT[equipOf(S, ex)] || '').toLowerCase()})${isUni(S, ex) ? ' (unilatéral : charge et reps par côté, temps entre séries = 2 côtés + repos)' : ''}${ex.superset ? ' (superset avec le suivant)' : ''}${tgt ? ` [cible ${ex.sets.filter(x => x.type !== 'warmup').length}×${tgt.repsMin}-${tgt.repsMax}]` : ''} : ${parts.join(', ')}${ex.note ? ' — ' + ex.note : ''}`);
     }
+    if ((s.cardio || []).length) for (const c of s.cardio) L.push(`Cardio après la séance — ${cardioText(c)}`);
+    else if (s.cardioAnswer === 'non') L.push('Cardio : non (pas le temps ou pas l\'envie ce jour-là)');
+    else if (s.cardioAnswer === 'oui') L.push('Cardio : prévu, mais paramètres non notés');
     if (s.note) L.push(`Note de séance : ${s.note}`);
     L.push(`Total : ${st.sets} séries de travail, ${Math.round(st.tonnage)} kg soulevés`);
   }

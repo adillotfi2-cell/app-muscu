@@ -8,7 +8,7 @@ import { lineChart, radarChart } from './charts.js';
 import {
   SLOTS, CHECKIN, ciPct, fmtCi, slotOf, fmtKg, fmtDate, fmtTime, fmtDT, fmtDur, fmtRest, checkinScore, doneWork,
   finishedSessions, weekBounds, volume, muscleState, statusOf, nextProgram, recoveryWarnings,
-  lastPerf, recommend, isUni, equipOf, warmupRec, sessionStats, recapText, e1rm,
+  lastPerf, recommend, isUni, equipOf, warmupRec, sessionStats, recapText, e1rm, CARDIO, cardioText,
 } from './logic.js';
 
 let S = load();
@@ -559,11 +559,55 @@ function viewSessionDetail(id) {
     ${d.map(x => `<div class="row sb small"><span>${x.type === 'warmup' ? 'É' : 'Série'} : ${fmtKg(x.kg)} kg × ${x.reps}${x.rpe !== '' && x.rpe != null ? ' @' + fmtKg(x.rpe) : ''}</span><span class="muted">${x.doneAt ? fmtTime(x.doneAt) : ''}</span></div>${x.note ? `<div class="muted small">↳ ${esc(x.note)}</div>` : ''}`).join('')}
     ${ex.note ? `<div class="pnote">${esc(ex.note)}</div>` : ''}</div>`; }).join('')}
   ${s.note ? `<div class="card">${esc(s.note)}</div>` : ''}
+  ${cardioCard(s)}
   <a class="btn ghost" href="#/summary/${s.id}">Voir le bilan</a>
   <button class="btn danger ghost" data-a="delSession" data-id="${s.id}">Supprimer cette séance</button>`;
 }
 
-// ------------------------------------------------------------------ Bilan de séance
+// ------------------------------------------------------------------ Cardio après la séance
+function cardioCard(s) {
+  const list = s.cardio || [];
+  return `<div class="card cdcard"><div class="row sb"><div class="kicker">CARDIO</div>${list.length ? `<button class="btn sm ghost" data-a="cdOpen" data-id="${s.id}">+ Ajouter</button>` : ''}</div>
+    ${list.map((c, i) => { const m = CARDIO[c.machine]; return `<button class="cdrow" data-a="cdEdit" data-id="${s.id}" data-i="${i}"><span class="cdi">${m.icon}</span><span><b>${m.name}</b><span class="muted small">${esc(cardioText(c).split(' : ')[1] || '')}</span></span><span class="muted">›</span></button>`; }).join('')}
+    ${list.length ? '' : s.cardioAnswer === 'oui'
+      ? `<p class="small">Cardio prévu : note tes réglages quand tu as fini.</p><button class="btn" data-a="cdOpen" data-id="${s.id}">Noter mon cardio</button>`
+      : s.cardioAnswer === 'non' ? `<p class="muted small">Pas de cardio cette fois.</p><button class="btn sm ghost" data-a="cdOpen" data-id="${s.id}">+ Ajouter quand même</button>`
+      : `<button class="btn ghost" data-a="cdOpen" data-id="${s.id}">+ Ajouter du cardio</button>`}
+  </div>`;
+}
+async function cardioAsk(sid) {
+  const s = S.sessions.find(x => x.id === sid); if (!s) return;
+  const r = await ask({ icon: '🫀', title: 'Du cardio maintenant ?', text: 'Tu as le temps et l\'envie ? Si c\'est non, aucun souci : ça compte aussi.', ok: 'Oui, j\'en fais', cancel: 'Non, pas aujourd\'hui', danger: false });
+  if (r === null) return;
+  s.cardioAnswer = r ? 'oui' : 'non'; save(); render();
+  if (r) cardioSheet(sid, -1);
+}
+function cardioSheet(sid, idx, machine) {
+  const s = S.sessions.find(x => x.id === sid); if (!s) return;
+  const cur = idx >= 0 ? s.cardio[idx] : null;
+  machine = machine || cur?.machine;
+  ui.cd = { sid, idx };
+  modal.hidden = false;
+  if (!machine) {
+    modal.innerHTML = `<div class="sheet cdsheet"><div class="row sb"><b>Quelle machine ?</b><button class="btn sm ghost" data-a="pickClose">Plus tard</button></div>
+      <div class="cdtiles">${Object.entries(CARDIO).map(([k, m]) => `<button class="cdtile" data-a="cdMachine" data-m="${k}"><span>${m.icon}</span><b>${m.name}</b></button>`).join('')}</div></div>`;
+    return;
+  }
+  const m = CARDIO[machine];
+  // reprend les réglages de la dernière fois sur cette machine
+  const last = cur || finishedSessions(S).flatMap(x => x.cardio || []).find(c => c.machine === machine) || {};
+  modal.innerHTML = `<div class="sheet cdsheet"><div class="row sb"><b>${m.icon} ${m.name}</b><button class="btn sm ghost" data-a="pickClose">Fermer</button></div>
+    ${!cur ? `<button class="small link" data-a="cdMachine" data-m="">↺ Changer de machine</button>` : ''}
+    ${!cur && last.machine ? '<p class="muted small">Pré-rempli avec ta dernière fois. Ajuste ce qui a changé.</p>' : ''}
+    <div id="cdform" data-m="${machine}">${m.fields.map(([k, l, u, step, hint]) => `<div class="cdf"><div class="cdl"><b>${l}</b>${hint ? `<span class="muted small">${hint}</span>` : ''}</div>
+      ${step ? `<div class="stepper"><button data-a="cdStep" data-k="${k}" data-d="-${step}">−</button><input inputmode="decimal" data-k="${k}" value="${dec(last[k] ?? '')}" placeholder="–"><button data-a="cdStep" data-k="${k}" data-d="${step}">+</button><span class="u">${u}</span></div>`
+        : `<div class="stepper"><input data-k="${k}" inputmode="text" value="${esc(last[k] ?? '')}" placeholder="2:05"><span class="u">${u}</span></div>`}</div>`).join('')}
+      <input class="note" data-k="note" value="${esc(cur?.note || '')}" placeholder="Note (fractionné, sensations…)"></div>
+    <button class="btn big" data-a="cdSave" data-m="${machine}">Enregistrer le cardio</button>
+    ${cur ? `<button class="btn danger ghost" data-a="cdDel">Supprimer ce cardio</button>` : ''}
+  </div>`;
+}
+
 function viewSummary(id) {
   const s = S.sessions.find(x => x.id === id);
   if (!s) return '<p>Séance introuvable.</p>';
@@ -597,6 +641,7 @@ function viewSummary(id) {
   <div class="card bodycard"><div class="muted small">MUSCLES TRAVAILLÉS</div>${bodyHTML(state, null)}
     ${Object.entries(vol).sort((a, b) => b[1] - a[1]).map(([m, n]) => `<span class="tag">${MUSCLES[m]} · ${n}</span>`).join(' ')}</div>
   <div class="card"><b>Exercices</b>${prevSame ? `<div class="muted small">▲▼ comparé au ${fmtDate(prevSame.start)} (même programme)</div>` : ''}${rows}</div>
+  ${cardioCard(s)}
   <a class="btn big" href="#/">Retour à l'accueil</a>
   <a class="btn ghost" href="#/history/${s.id}">Voir le détail</a>`;
 }
@@ -730,7 +775,7 @@ document.addEventListener('pointerup', () => { cmpDrag = false; });
 document.addEventListener('change', async e => {
   const f = e.target.closest('.phfile'); if (!f || !f.files[0]) return;
   try { const blob = await fileToJpeg(f.files[0]); await addPhoto({ id: uid(), date: new Date().toISOString(), pose: f.dataset.pose, blob }); toast('Photo ajoutée ✔'); fillPhotos(); }
-  catch (err) { alert('Impossible de lire cette photo.'); }
+  catch (err) { info('Impossible de lire cette photo.'); }
 });
 
 function viewPhotoCam(pose) {
@@ -948,7 +993,7 @@ const actions = {
     const rec = recFor(ex, +el.dataset.si);
     if (s.kg === '' && rec?.kg != null) s.kg = rec.kg;
     if (s.reps === '' && rec?.reps != null) s.reps = rec.reps;
-    if (s.reps === '') { alert('Indique le nombre de répétitions.'); return; }
+    if (s.reps === '') { info('Indique le nombre de répétitions.'); return; }
     const now = Date.now();
     const prev = S.active.exercises.flatMap(e => e.sets).filter(x => x.done && x.doneAt).map(x => new Date(x.doneAt).getTime()).sort((a, b) => b - a)[0];
     let pr = null;
@@ -1021,7 +1066,7 @@ const actions = {
     save(); toast('Poids du jour enregistré ✔'); render();
   },
   phPose(el) { ui.photoPose = el.dataset.v; ui.cmpA = ui.cmpB = null; fillPhotos(); },
-  async phDel(el) { if (confirm('Supprimer cette photo ?')) { await delPhoto(el.dataset.id); fillPhotos(); } },
+  async phDel(el) { if (await ask('Supprimer cette photo ?')) { await delPhoto(el.dataset.id); fillPhotos(); } },
   camFlip() { ui.cam.facing = ui.cam.facing === 'user' ? 'environment' : 'user'; render(); },
   camGhost() { ui.cam.ghost = !ui.cam.ghost; const g = main.querySelector('.cam .ghost'); if (g && g.src) g.hidden = !ui.cam.ghost; main.querySelector('[data-a=camGhost]')?.classList.toggle('on', ui.cam.ghost); },
   camTimer(el) { ui.cam.timer = { 0: 5, 5: 10, 10: 0 }[ui.cam.timer]; el.firstChild.textContent = ui.cam.timer ? ui.cam.timer + ' s' : 'off'; },
@@ -1047,7 +1092,7 @@ const actions = {
     const m = { id: uid(), date: fd.get('date') ? new Date(fd.get('date') + 'T08:00:00').toISOString() : new Date().toISOString(), weight: num(fd.get('weight')), note: String(fd.get('note') || '') };
     let n = 0;
     for (const [k] of MEASURES) { const v = num(fd.get(k)); m[k] = v; if (v !== '') n++; }
-    if (!n && m.weight === '') return alert('Indique au moins une mensuration.');
+    if (!n && m.weight === '') return info('Indique au moins une mensuration.');
     if (m.weight !== '' && sameDay(m.date, Date.now())) { // la pesée du jour reste unique
       const t = S.measures.find(x => +x.weight > 0 && !isFull(x) && sameDay(x.date, Date.now()) && MEASURES.every(([k]) => !(+x[k] > 0)));
       if (t) S.measures = S.measures.filter(x => x !== t);
@@ -1055,7 +1100,7 @@ const actions = {
     (S.measures ||= []).push(m);
     save(); toast(isFull(m) ? 'Fiche enregistrée ✔' : 'Mensurations enregistrées ✔'); render(); window.scrollTo(0, 0);
   },
-  mDel(el) { if (confirm('Supprimer cette mesure ?')) { S.measures = S.measures.filter(m => m.id !== el.dataset.id); save(); render(); } },
+  async mDel(el) { if (await ask('Supprimer cette mesure ?')) { S.measures = S.measures.filter(m => m.id !== el.dataset.id); save(); render(); } },
   setKind(el) {
     const s = S.active.exercises[+el.dataset.ei].sets[+el.dataset.si];
     const order = ['normal', 'drop', 'rp'];
@@ -1111,19 +1156,40 @@ const actions = {
     for (let i = ex.sets.length - 1; i >= 0; i--) if (!ex.sets[i].done) { ex.sets.splice(i, 1); break; }
     save(); render();
   },
-  setSwipeDel(el) {
+  async setSwipeDel(el) {
     const ex = S.active.exercises[+el.dataset.ei], st = ex?.sets[+el.dataset.si];
-    if (!st || !confirm(`Supprimer la série ${el.dataset.label} ?${st.done ? '\nElle est déjà validée : ses chiffres seront perdus.' : ''}`)) return false;
+    if (!st || !await ask(`Supprimer la série ${el.dataset.label} ?${st.done ? '\nElle est déjà validée : ses chiffres seront perdus.' : ''}`)) return false;
     ex.sets.splice(+el.dataset.si, 1); save(); render(); toast('Série supprimée');
   },
-  psSwipeDel(el) {
+  async psSwipeDel(el) {
     const pe = prog(el.dataset.pid).exercises[+el.dataset.ei];
-    if (!confirm(`Supprimer la série ${+el.dataset.si + 1} du programme ?`)) return false;
+    if (!await ask(`Supprimer la série ${+el.dataset.si + 1} du programme ?`)) return false;
     pe.sets.splice(+el.dataset.si, 1); save(); render(); toast('Série supprimée');
+  },
+  cdOpen(el) { cardioSheet(el.dataset.id, -1); },
+  cdEdit(el) { cardioSheet(el.dataset.id, +el.dataset.i); },
+  cdMachine(el) { cardioSheet(ui.cd.sid, ui.cd.idx, el.dataset.m || null); },
+  cdStep(el) {
+    const inp = modal.querySelector(`#cdform input[data-k="${el.dataset.k}"]`); const d = +el.dataset.d;
+    const dp = String(Math.abs(d)).split('.')[1]?.length || 0;
+    inp.value = dec(Math.max(0, Math.round(((num(inp.value) || 0) + d) * 100) / 100).toFixed(dp));
+  },
+  cdSave(el) {
+    const s = S.sessions.find(x => x.id === ui.cd.sid); if (!s) return;
+    const c = { machine: el.dataset.m, at: new Date().toISOString() };
+    modal.querySelectorAll('#cdform [data-k]').forEach(i => { const k = i.dataset.k, v = i.value.trim(); if (v === '') return; c[k] = k === 'note' || k === 'split' ? v : num(v); });
+    s.cardio ||= []; s.cardioAnswer = 'oui';
+    if (ui.cd.idx >= 0) s.cardio[ui.cd.idx] = { ...c, at: s.cardio[ui.cd.idx].at }; else s.cardio.push(c);
+    save(); closePicker(); render(); toast('Cardio enregistré');
+  },
+  async cdDel() {
+    const s = S.sessions.find(x => x.id === ui.cd.sid);
+    if (!await ask('Supprimer ce cardio ?')) return;
+    s.cardio.splice(ui.cd.idx, 1); save(); closePicker(); render();
   },
   exUp(el) { closePicker(); move(S.active.exercises, +el.dataset.ei, -1); save(); render(); },
   exDown(el) { closePicker(); move(S.active.exercises, +el.dataset.ei, 1); save(); render(); },
-  exDel(el) { closePicker(); if (confirm('Retirer cet exercice de la séance ?')) { S.active.exercises.splice(+el.dataset.ei, 1); save(); render(); } },
+  async exDel(el) { closePicker(); if (await ask('Retirer cet exercice de la séance ?')) { S.active.exercises.splice(+el.dataset.ei, 1); save(); render(); } },
   addSessionEx() {
     openPicker(id => {
       S.active.exercises.push(sessionExercise({ exId: id, note: '', sets: [1, 2, 3].map(() => ({ repsMin: 8, repsMax: 12, rest: 105, rpe: 8, note: '' })) }));
@@ -1131,10 +1197,14 @@ const actions = {
       setTimeout(() => document.getElementById('ex' + (S.active.exercises.length - 1))?.scrollIntoView({ behavior: 'smooth' }), 50);
     });
   },
-  finishSession() {
+  async finishSession() {
     const A = S.active;
     const n = A.exercises.reduce((a, e) => a + doneWork(e).length, 0);
-    if (!confirm(`Terminer la séance (${n} séries de travail validées) ?`)) return;
+    const st = sessionStats(S, { ...A, end: new Date().toISOString() });
+    const left = A.exercises.reduce((a, e) => a + e.sets.filter(x => !x.done && x.type !== 'warmup').length, 0);
+    if (!await ask({ icon: '🏁', title: 'Terminer la séance ?', danger: false, ok: 'Terminer', cancel: 'Continuer',
+      html: `<div class="dstats"><div><b>${fmtChrono(st.dur)}</b><span>entraînement</span></div><div><b>${n}</b><span>séries</span></div><div><b>${Math.round(st.tonnage).toLocaleString('fr-FR')}</b><span>kg soulevés</span></div></div>
+        ${left ? `<p class="dwarn">${left} série${left > 1 ? 's' : ''} prévue${left > 1 ? 's' : ''} non validée${left > 1 ? 's' : ''} : ${left > 1 ? 'elles ne compteront' : 'elle ne comptera'} pas.</p>` : '<p>Tout est validé. Beau travail 💪</p>'}` })) return;
     A.end = A.backfill ? A.backfill.end : new Date().toISOString();
     delete A.timer; delete A.backfill;
     A.programUpdated = syncProgram(A);
@@ -1145,9 +1215,10 @@ const actions = {
     save(); releaseAwake();
     document.getElementById('alarm').hidden = true;
     go('#/summary/' + A.id);
+    setTimeout(() => cardioAsk(A.id), 450);
   },
-  cancelSession() {
-    if (!confirm('Abandonner la séance ? Rien ne sera enregistré.')) return;
+  async cancelSession() {
+    if (!await ask('Abandonner la séance ? Rien ne sera enregistré.')) return;
     S.active = null; save(); releaseAwake(); go('#/');
   },
   timerAdd(el) { const t = S.active?.timer; if (!t) return; t.end += +el.dataset.v * 1000; t.total += +el.dataset.v; save(); updateTimer(); },
@@ -1168,10 +1239,10 @@ const actions = {
     const p = structuredClone(S.programs[+el.dataset.i]); p.id = uid(); p.name += ' (copie)';
     S.programs.splice(+el.dataset.i + 1, 0, p); save(); render();
   },
-  progDel(el) { const p = S.programs[+el.dataset.i]; if (confirm(`Supprimer « ${p.name} » ?`)) { S.programs.splice(+el.dataset.i, 1); save(); render(); } },
+  async progDel(el) { const p = S.programs[+el.dataset.i]; if (await ask(`Supprimer « ${p.name} » ?`)) { S.programs.splice(+el.dataset.i, 1); save(); render(); } },
   peUp(el) { move(prog(el.dataset.pid).exercises, +el.dataset.ei, -1); save(); render(); },
   peDown(el) { move(prog(el.dataset.pid).exercises, +el.dataset.ei, 1); save(); render(); },
-  peDel(el) { if (confirm('Retirer cet exercice ?')) { prog(el.dataset.pid).exercises.splice(+el.dataset.ei, 1); save(); render(); } },
+  async peDel(el) { if (await ask('Retirer cet exercice ?')) { prog(el.dataset.pid).exercises.splice(+el.dataset.ei, 1); save(); render(); } },
   peAdd(el) {
     const p = prog(el.dataset.pid);
     openPicker(id => { p.exercises.push({ exId: id, note: '', optional: false, sets: [1, 2, 3].map(() => ({ repsMin: 8, repsMax: 12, rest: 105, rpe: 8, note: '' })) }); save(); render(); });
@@ -1226,7 +1297,7 @@ const actions = {
   bodyRange(el) { ui.bodyRange = el.dataset.v; render(); },
 
   // Historique
-  delSession(el) { if (confirm('Supprimer définitivement cette séance ?')) { S.sessions = S.sessions.filter(s => s.id !== el.dataset.id); save(); go('#/history'); } },
+  async delSession(el) { if (await ask('Supprimer définitivement cette séance ?')) { S.sessions = S.sessions.filter(s => s.id !== el.dataset.id); save(); go('#/history'); } },
 
   // Exercices perso
   exSave(el) {
@@ -1234,8 +1305,8 @@ const actions = {
     const fd = new FormData(f);
     const name = String(fd.get('name') || '').trim();
     const primary = fd.getAll('primary'), secondary = fd.getAll('secondary').filter(m => !primary.includes(m));
-    if (!name) return alert('Donne un nom à l\'exercice.');
-    if (!primary.length) return alert('Choisis au moins un muscle principal.');
+    if (!name) return info('Donne un nom à l\'exercice.');
+    if (!primary.length) return info('Choisis au moins un muscle principal.');
     const id = el.dataset.id;
     if (id === 'new') {
       let nid = 'perso-' + slug(name); while (allExercises(S).some(e => e.id === nid)) nid += '-2';
@@ -1246,11 +1317,11 @@ const actions = {
       save(); go('#/exercise/' + id);
     }
   },
-  exCustomDel(el) {
+  async exCustomDel(el) {
     const id = el.dataset.id;
     const used = S.programs.some(p => p.exercises.some(e => e.exId === id)) || S.sessions.some(s => s.exercises.some(e => e.exId === id));
-    if (used) return alert('Cet exercice est utilisé dans un programme ou une séance : retire-le d\'abord.');
-    if (confirm('Supprimer cet exercice ?')) { S.customExercises = S.customExercises.filter(e => e.id !== id); save(); go('#/library'); }
+    if (used) return info('Cet exercice est utilisé dans un programme ou une séance : retire-le d\'abord.');
+    if (await ask('Supprimer cet exercice ?')) { S.customExercises = S.customExercises.filter(e => e.id !== id); save(); go('#/library'); }
   },
 
   // Récap
@@ -1267,13 +1338,13 @@ const actions = {
 
   // Réglages
   async notifOn() {
-    if (!('Notification' in window)) return alert('Les notifications ne sont disponibles que dans l\'app installée sur l\'écran d\'accueil (iOS 16.4 ou plus).');
+    if (!('Notification' in window)) return info('Les notifications ne sont disponibles que dans l\'app installée sur l\'écran d\'accueil (iOS 16.4 ou plus).');
     const p = await Notification.requestPermission();
     S.settings.notifications = p === 'granted'; save(); render();
     if (p === 'granted') notify('Notifications activées', 'Tu seras prévenu à la fin de chaque repos.');
   },
   notifOff() { S.settings.notifications = false; save(); render(); },
-  notifTest() { if (S.settings.notifications) setTimeout(() => notify('Repos terminé 💪', 'Ceci est un test.'), 3000); else alert('Active d\'abord les notifications.'); toast('Notification dans 3 s…'); },
+  notifTest() { if (S.settings.notifications) setTimeout(() => notify('Repos terminé 💪', 'Ceci est un test.'), 3000); else info('Active d\'abord les notifications.'); toast('Notification dans 3 s…'); },
   async backup() {
     const name = `sauvegarde-muscu-${new Date().toISOString().slice(0, 10)}.json`;
     const data = JSON.stringify(S);
@@ -1281,9 +1352,9 @@ const actions = {
     if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: name }); return; } catch { return; } }
     download(name, data, 'application/json');
   },
-  resetAll() {
-    if (!confirm('Effacer TOUTES les données (séances, programmes, réglages) ?')) return;
-    if (!confirm('Vraiment ? Pense à exporter une sauvegarde avant.')) return;
+  async resetAll() {
+    if (!await ask('Effacer TOUTES les données (séances, programmes, réglages) ?')) return;
+    if (!await ask('Vraiment ? Pense à exporter une sauvegarde avant.')) return;
     resetAll(); S = load(); go('#/');
   },
 };
@@ -1293,6 +1364,25 @@ function download(name, content, type) {
   a.href = URL.createObjectURL(new Blob([content], { type }));
   a.download = name; document.body.appendChild(a); a.click(); a.remove();
 }
+// ------------------------------------------------------------------ Fenêtres de confirmation (remplacent celles d'iOS)
+function ask(o) {
+  if (typeof o === 'string') o = { text: o };
+  const danger = o.danger ?? /^(Supprimer|Retirer|Abandonner|Effacer|Remplacer)/.test(o.title || o.text || '');
+  const okTxt = o.ok || (danger ? (o.title || o.text).split(/[ ?]/)[0] : 'OK');
+  return new Promise(res => {
+    const d = document.createElement('div'); d.className = 'dlg';
+    d.innerHTML = `<div class="dbox ${danger ? 'danger' : ''}" role="dialog">
+      ${o.icon ? `<div class="dico">${o.icon}</div>` : danger ? '<div class="dico">🗑</div>' : ''}
+      ${o.title ? `<h3>${esc(o.title)}</h3>` : ''}${o.text ? `<p>${esc(o.text).replace(/\n/g, '<br>')}</p>` : ''}${o.html || ''}
+      <div class="dbtn">${o.cancel === null ? '' : `<button class="btn ghost" data-r="0">${esc(o.cancel || 'Annuler')}</button>`}<button class="btn ${danger ? 'danger' : ''}" data-r="1">${esc(okTxt)}</button></div></div>`;
+    const close = v => { d.classList.add('out'); setTimeout(() => d.remove(), 180); res(v); };
+    d.addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (b) close(b.dataset.r === '1'); else if (e.target === d) close(null); });
+    document.body.appendChild(d);
+    requestAnimationFrame(() => d.classList.add('in'));
+  });
+}
+const info = text => ask({ text, cancel: null, ok: 'Compris', danger: false, icon: 'ℹ️' });
+
 function toast(msg) {
   const t = document.getElementById('toast'); t.textContent = msg; t.hidden = false;
   clearTimeout(toast._t); toast._t = setTimeout(() => { t.hidden = true; }, 1800);
@@ -1335,7 +1425,7 @@ async function swEnd() {
   if (Math.abs(dx) < w * 0.33) return back();
   row.style.transition = 'transform .18s ease'; row.style.transform = `translateX(${dx < 0 ? -w : w}px)`;
   await new Promise(r => setTimeout(r, 190));
-  const r = actions[row.dataset.swipe]?.(row);
+  const r = await actions[row.dataset.swipe]?.(row);
   if (r === false) back();
 }
 document.addEventListener('touchend', swEnd); document.addEventListener('touchcancel', swEnd);
@@ -1396,12 +1486,12 @@ document.addEventListener('change', onField);
 document.addEventListener('change', e => {
   if (e.target.id !== 'importfile') return;
   const file = e.target.files[0]; if (!file) return;
-  file.text().then(t => {
+  file.text().then(async t => {
     const d = JSON.parse(t);
     if (!d.sessions || !d.programs) throw new Error('format');
-    if (!confirm(`Remplacer tes données par cette sauvegarde (${d.sessions.length} séances, ${d.programs.length} programmes) ?`)) return;
+    if (!await ask(`Remplacer tes données par cette sauvegarde (${d.sessions.length} séances, ${d.programs.length} programmes) ?`)) return;
     localStorage.setItem('muscu.v1', JSON.stringify(d)); S = load(); toast('Sauvegarde importée ✔'); go('#/');
-  }).catch(() => alert('Fichier invalide.'));
+  }).catch(() => info('Fichier invalide.'));
 });
 
 // ------------------------------------------------------------------ Démarrage

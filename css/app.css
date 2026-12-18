@@ -494,3 +494,45 @@ details.mhist { border-bottom: 1px solid var(--line); padding: 4px 0; } details.
 .swp.arm:has(.swiping) { background: #d23a44 !important; }
 [data-swipe] { touch-action: pan-y; }
 [data-swipe].swiping { background: var(--card); position: relative; z-index: 1; }
+
+/* ---- Fenêtres de confirmation au design de l'app ---- */
+.dlg { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; padding: 24px;
+  background: rgba(5,6,9,.55); -webkit-backdrop-filter: blur(10px) saturate(140%); backdrop-filter: blur(10px) saturate(140%); opacity: 0; transition: opacity .18s ease; }
+.dlg.in { opacity: 1; } .dlg.out { opacity: 0; }
+.dbox { width: 100%; max-width: 360px; text-align: center; padding: 26px 20px 18px; border-radius: 26px;
+  background: radial-gradient(120% 80% at 50% 0%, rgba(255,122,48,.16), transparent 60%), linear-gradient(180deg, #1d2029, #14161c);
+  border: 1px solid rgba(255,170,90,.22); box-shadow: 0 30px 80px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.06);
+  transform: translateY(14px) scale(.94); transition: transform .26s cubic-bezier(.2,.9,.3,1.25); }
+.dlg.in .dbox { transform: none; } .dlg.out .dbox { transform: scale(.96); }
+.dbox.danger { background: radial-gradient(120% 80% at 50% 0%, rgba(230,60,70,.18), transparent 60%), linear-gradient(180deg, #1d2029, #14161c); border-color: rgba(230,80,90,.28); }
+.dico { width: 64px; height: 64px; margin: -2px auto 12px; border-radius: 20px; display: grid; place-items: center; font-size: 32px;
+  background: linear-gradient(145deg, rgba(255,140,60,.25), rgba(255,77,46,.12)); border: 1px solid rgba(255,160,80,.3); box-shadow: 0 10px 30px rgba(255,90,40,.25); }
+.danger .dico { background: linear-gradient(145deg, rgba(230,70,80,.28), rgba(150,30,40,.15)); border-color: rgba(240,90,100,.35); box-shadow: 0 10px 30px rgba(220,50,60,.25); }
+.dbox h3 { margin: 0 0 6px; font-size: 22px; font-weight: 800; letter-spacing: .2px; }
+.dbox p { margin: 6px 0 0; color: var(--mut); font-size: 15px; line-height: 1.45; }
+.dbox .dwarn { color: #ffc36b; }
+.dstats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 14px 0 6px; }
+.dstats div { background: rgba(255,255,255,.04); border: 1px solid var(--line); border-radius: 14px; padding: 10px 4px; display: flex; flex-direction: column; }
+.dstats b { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.dstats span { font-size: 11px; color: var(--mut); text-transform: uppercase; letter-spacing: .6px; margin-top: 2px; }
+.dbtn { display: flex; gap: 10px; margin-top: 20px; }
+.dbtn .btn { flex: 1; padding: 14px 8px; font-size: 16px; border-radius: 15px; }
+.dbtn .btn.ghost { box-shadow: none; }
+.dbtn .btn.danger:not(.ghost) { background: linear-gradient(135deg, #e5484d, #b42630); box-shadow: 0 6px 20px rgba(229,72,77,.3); }
+
+/* ---- Cardio ---- */
+.cdcard .cdrow { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: var(--card2); border: 1px solid var(--line); color: var(--txt);
+  border-radius: 14px; padding: 10px 12px; margin-top: 8px; font: inherit; }
+.cdrow > span:nth-child(2) { flex: 1; display: flex; flex-direction: column; }
+.cdi { font-size: 26px; }
+.cdcard p { margin: 8px 0; }
+.cdtiles { display: grid; gap: 10px; margin-top: 12px; }
+.cdtile { display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: 18px; font: inherit; color: var(--txt); text-align: left;
+  background: linear-gradient(135deg, rgba(255,130,50,.12), rgba(255,255,255,.02)); border: 1px solid rgba(255,160,80,.25); }
+.cdtile span { font-size: 34px; } .cdtile b { font-size: 18px; }
+.cdtile:active { transform: scale(.98); }
+.cdf { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.cdl { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.cdf .stepper { flex: 0 0 auto; width: 170px; }
+.cdsheet .link { background: none; border: 0; color: var(--acc2, #ffb15c); padding: 4px 0; font: inherit; }
+.cdsheet .note { margin-top: 10px; }
