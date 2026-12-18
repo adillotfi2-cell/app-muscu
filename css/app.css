@@ -481,3 +481,16 @@ details.mhist { border-bottom: 1px solid var(--line); padding: 4px 0; } details.
 .eqc.more { padding: 6px 10px; }
 .opt.on { border-color: var(--acc); }
 .sinfo .donel { color: #7ef0b5; font-weight: 700; }
+
+/* ---- Glisser pour supprimer une série ---- */
+.swp { position: relative; overflow: hidden; border-radius: 10px; }
+.swp > i { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; font-style: normal; font-weight: 700; font-size: 14px;
+  color: #ffd6d6; opacity: 0; transition: opacity .15s; padding: 0 16px; }
+.swp > .swl { left: 0; } .swp > .swr { right: 0; }
+.swp:has(.swiping) { background: linear-gradient(90deg, #5a1d22, #8c2a31); }
+.swp.left:has(.swiping) { background: linear-gradient(270deg, #5a1d22, #8c2a31); }
+.swp:has(.swiping):not(.left) > .swl, .swp.left:has(.swiping) > .swr { opacity: .75; }
+.swp.arm > i { color: #fff; }
+.swp.arm:has(.swiping) { background: #d23a44 !important; }
+[data-swipe] { touch-action: pan-y; }
+[data-swipe].swiping { background: var(--card); position: relative; z-index: 1; }

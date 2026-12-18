@@ -272,7 +272,7 @@ function exerciseCard(ex, ei) {
         const prev = !isW && lp ? lp.sets[wn - 1] : null;
         const tgt = isW ? 'Échauffement' : s.kind === 'drop' ? 'Dégressive' : s.kind === 'rp' ? 'Rest-pause' : `${s.target.repsMin}-${s.target.repsMax} ${e.mode === 'time' ? 's' : 'reps'} · RPE ${fmtKg(s.target.rpe)}`;
         const timed = e.mode === 'time';
-        return `<div class="set2 ${s.done ? 'done' : ''} ${s.type} ${s.kind && s.kind !== 'normal' ? 'k-' + s.kind : ''}">
+        return `<div class="swp"><i class="swl">🗑 Supprimer</i><i class="swr">Supprimer 🗑</i><div class="set2 ${s.done ? 'done' : ''} ${s.type} ${s.kind && s.kind !== 'normal' ? 'k-' + s.kind : ''}" data-swipe="setSwipeDel" data-ei="${ei}" data-si="${si}" data-label="${label}">
           <div class="srow">
             <button class="n" ${isW ? '' : `data-a="setKind" data-ei="${ei}" data-si="${si}"`}>${label}${s.kind && s.kind !== 'normal' ? `<i>${KINDS[s.kind]}</i>` : ''}</button>
             <div class="stepper"><button data-a="step" data-k="kg" data-d="-1" data-ei="${ei}" data-si="${si}">−</button><input inputmode="decimal" data-f="set.kg" data-ei="${ei}" data-si="${si}" value="${dec(s.kg)}" placeholder="${rec?.kg != null ? fmtKg(rec.kg) : 'kg'}"><button data-a="step" data-k="kg" data-d="1" data-ei="${ei}" data-si="${si}">+</button><span class="u">kg</span></div>
@@ -290,7 +290,7 @@ function exerciseCard(ex, ei) {
             <label>Repos<span class="rstep"><button data-a="restStep" data-d="-15" data-ei="${ei}" data-si="${si}">−</button><b>${fmtRest(+s.rest || 0)}</b><button data-a="restStep" data-d="15" data-ei="${ei}" data-si="${si}">+</button></span></label>
             <input class="note" data-f="set.note" data-ei="${ei}" data-si="${si}" value="${esc(s.note)}" placeholder="Note série ${label}">
           </div>
-        </div>`;
+        </div></div>`;
       }).join('')}
     </div>
     <div class="row"><button class="btn sm ghost" data-a="addSet" data-ei="${ei}">+ Série</button><button class="btn sm ghost" data-a="delSet" data-ei="${ei}">− Série</button></div>
@@ -437,7 +437,7 @@ function viewProgram(pid) {
       <input data-f="pe.note" data-pid="${p.id}" data-ei="${ei}" value="${esc(pe.note)}" placeholder="Consigne (variante, technique…)">
       <div class="psets">
         <div class="pset head"><span>#</span><span>reps min</span><span>reps max</span><span>repos s</span><span>RPE</span><span></span></div>
-        ${pe.sets.map((s, si) => `<div class="pset">
+        ${pe.sets.map((s, si) => `<div class="swp"><i class="swl">🗑 Supprimer</i><i class="swr">Supprimer 🗑</i><div class="pset" data-swipe="psSwipeDel" data-pid="${p.id}" data-ei="${ei}" data-si="${si}">
           <span class="n">${si + 1}</span>
           <input inputmode="numeric" data-f="ps.repsMin" data-pid="${p.id}" data-ei="${ei}" data-si="${si}" value="${s.repsMin}">
           <input inputmode="numeric" data-f="ps.repsMax" data-pid="${p.id}" data-ei="${ei}" data-si="${si}" value="${s.repsMax}">
@@ -445,7 +445,7 @@ function viewProgram(pid) {
           <input inputmode="decimal" data-f="ps.rpe" data-pid="${p.id}" data-ei="${ei}" data-si="${si}" value="${dec(s.rpe)}">
           <button data-a="psDel" data-pid="${p.id}" data-ei="${ei}" data-si="${si}">✕</button>
           <input class="note" data-f="ps.note" data-pid="${p.id}" data-ei="${ei}" data-si="${si}" value="${esc(s.note)}" placeholder="Note série ${si + 1}">
-        </div>`).join('')}
+        </div></div>`).join('')}
       </div>
       <div class="row"><button class="btn sm ghost" data-a="psAdd" data-pid="${p.id}" data-ei="${ei}">+ Série</button>
         <button class="btn sm ghost" data-a="psCopy" data-pid="${p.id}" data-ei="${ei}">Copier la série 1 sur toutes</button></div>
@@ -1111,6 +1111,16 @@ const actions = {
     for (let i = ex.sets.length - 1; i >= 0; i--) if (!ex.sets[i].done) { ex.sets.splice(i, 1); break; }
     save(); render();
   },
+  setSwipeDel(el) {
+    const ex = S.active.exercises[+el.dataset.ei], st = ex?.sets[+el.dataset.si];
+    if (!st || !confirm(`Supprimer la série ${el.dataset.label} ?${st.done ? '\nElle est déjà validée : ses chiffres seront perdus.' : ''}`)) return false;
+    ex.sets.splice(+el.dataset.si, 1); save(); render(); toast('Série supprimée');
+  },
+  psSwipeDel(el) {
+    const pe = prog(el.dataset.pid).exercises[+el.dataset.ei];
+    if (!confirm(`Supprimer la série ${+el.dataset.si + 1} du programme ?`)) return false;
+    pe.sets.splice(+el.dataset.si, 1); save(); render(); toast('Série supprimée');
+  },
   exUp(el) { closePicker(); move(S.active.exercises, +el.dataset.ei, -1); save(); render(); },
   exDown(el) { closePicker(); move(S.active.exercises, +el.dataset.ei, 1); save(); render(); },
   exDel(el) { closePicker(); if (confirm('Retirer cet exercice de la séance ?')) { S.active.exercises.splice(+el.dataset.ei, 1); save(); render(); } },
@@ -1294,6 +1304,41 @@ document.addEventListener('click', e => {
   const fn = actions[el.dataset.a];
   if (fn) { if (el.tagName !== 'A') e.preventDefault(); fn(el, e); }
 });
+
+// ------------------------------------------------------------------ Glisser une série à gauche ou à droite = supprimer (avec confirmation)
+let sw = null;
+document.addEventListener('touchstart', e => {
+  const row = e.target.closest('[data-swipe]'); if (!row || e.touches.length > 1) { sw = null; return; }
+  sw = { row, x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0, on: false };
+}, { passive: true });
+document.addEventListener('touchmove', e => {
+  if (!sw) return;
+  const dx = e.touches[0].clientX - sw.x, dy = e.touches[0].clientY - sw.y;
+  if (!sw.on) {
+    if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { sw = null; return; } // c'est un défilement vertical
+    if (Math.abs(dx) < 12) return;
+    sw.on = true; sw.row.classList.add('swiping'); document.activeElement?.blur?.();
+  }
+  sw.dx = dx;
+  const w = sw.row.offsetWidth, far = Math.abs(dx) > w * 0.33;
+  sw.row.style.transform = `translateX(${dx}px)`;
+  const wrap = sw.row.parentElement;
+  wrap.classList.toggle('left', dx < 0); wrap.classList.toggle('arm', far);
+}, { passive: true });
+async function swEnd() {
+  if (!sw) return;
+  const { row, dx, on } = sw; sw = null;
+  if (!on) return;
+  const wrap = row.parentElement, w = row.offsetWidth;
+  const back = () => { row.style.transition = 'transform .25s ease'; row.style.transform = ''; wrap.classList.remove('arm', 'left');
+    setTimeout(() => { row.style.transition = ''; row.classList.remove('swiping'); }, 260); };
+  if (Math.abs(dx) < w * 0.33) return back();
+  row.style.transition = 'transform .18s ease'; row.style.transform = `translateX(${dx < 0 ? -w : w}px)`;
+  await new Promise(r => setTimeout(r, 190));
+  const r = actions[row.dataset.swipe]?.(row);
+  if (r === false) back();
+}
+document.addEventListener('touchend', swEnd); document.addEventListener('touchcancel', swEnd);
 
 // ------------------------------------------------------------------ Jauges du check-in (toucher ou glisser)
 let ciDrag = null;
