@@ -8,7 +8,7 @@ import { lineChart, radarChart } from './charts.js';
 import {
   SLOTS, CHECKIN, ciPct, fmtCi, slotOf, fmtKg, fmtDate, fmtTime, fmtDT, fmtDur, fmtRest, checkinScore, doneWork,
   finishedSessions, weekBounds, volume, muscleState, statusOf, nextProgram, recoveryWarnings,
-  lastPerf, recommend, warmupRec, sessionStats, recapText, e1rm,
+  lastPerf, recommend, isUni, warmupRec, sessionStats, recapText, e1rm,
 } from './logic.js';
 
 let S = load();
@@ -180,7 +180,7 @@ function syncProgram(A) {
     if (!works.length) return null;
     const pe = old.find(o => o.exId === ex.exId) || { note: ex.pnote || '' };
     return {
-      ...pe, exId: ex.exId, optional: !!ex.optional, superset: !!ex.superset,
+      ...pe, exId: ex.exId, optional: !!ex.optional, superset: !!ex.superset, ...(ex.uni != null ? { uni: ex.uni } : {}),
       sets: works.map(x => {
         const t = { ...x.target, rest: x.rest === '' || x.rest == null ? x.target.rest : +x.rest };
         if (x.kind && x.kind !== 'normal') t.kind = x.kind; else delete t.kind;
@@ -194,7 +194,7 @@ function sessionExercise(pe) {
   const sets = [];
   if (S.settings.autoWarmup) sets.push(makeSet('warmup', { repsMin: 8, repsMax: 10, rest: 60, rpe: 5, note: '' }));
   pe.sets.forEach(t => sets.push(makeSet('work', t)));
-  return { exId: pe.exId, pnote: pe.note || '', optional: !!pe.optional, superset: !!pe.superset, note: '', sets };
+  return { exId: pe.exId, pnote: pe.note || '', optional: !!pe.optional, superset: !!pe.superset, ...(pe.uni != null ? { uni: pe.uni } : {}), note: '', sets };
 }
 
 function recFor(ex, si) {
@@ -241,11 +241,13 @@ function exerciseCard(ex, ei) {
   const allDone = ex.sets.length && ex.sets.every(s => s.done);
   const total = S.active.exercises.length;
   let wn = 0;
+  const uni = isUni(S, ex);
   return `<div class="card ex ${allDone ? 'complete' : ''}" id="ex${ei}">
     <div class="muted small exn">EXERCICE ${ei + 1}/${total}</div>
     <div class="row sb"><div><b>${esc(e.name)}</b> ${ex.optional ? '<span class="tag">facultatif</span>' : ''}
       <div class="muted small">${muscleNames(e.primary)}${e.secondary.length ? ' · <i>' + muscleNames(e.secondary) + '</i>' : ''}</div></div>
       <button class="optbtn" data-a="exMenu" data-ei="${ei}">${ex.superset ? '⛓ ' : ''}Options ⋯</button></div>
+    <button class="unitog ${uni ? 'on' : ''}" data-a="exUni" data-ei="${ei}"><span class="sw"><i></i></span><span><b>${uni ? 'Unilatéral' : 'Bilatéral'}</b><small>${uni ? 'un côté puis l\'autre · charge et reps par côté' : 'les deux côtés en même temps'}</small></span></button>
     ${ex.pnote ? `<div class="pnote">📌 ${esc(ex.pnote)}</div>` : ''}
     ${lp ? `<div class="last">Dernière fois : ${fmtDate(lp.session.start)}, ${SLOTS[lp.session.slot]}</div>` : '<div class="last">Première fois sur cet exercice.</div>'}
     <div class="sets">
@@ -268,7 +270,7 @@ function exerciseCard(ex, ei) {
             ${prev ? `<span class="prev small">Dernière fois : <b>${fmtKg(prev.kg)} × ${prev.reps}</b>${prev.rpe !== '' && prev.rpe != null ? ' @' + prev.rpe : ''}</span>` : ''}
             ${s.pr ? `<span class="pr small">🏆 Record</span>` : ''}
             ${s.done && s.restTaken ? (() => { const pv = ex.sets.slice(0, si).reverse().find(x => x.done); return pv
-              ? `<span class="small ${s.restTaken > (+pv.rest || 0) + 30 ? 'slow' : 'muted'}">⏱ repos réel ${fmtRest(s.restTaken)} (prévu ${fmtRest(+pv.rest || 0)})</span>`
+              ? (() => { const eff = Math.round((+s.reps || 10) * 4 * (uni ? 2 : 1) + (uni ? 5 : 0)); return `<span class="small ${s.restTaken > (+pv.rest || 0) + eff + 30 ? 'slow' : 'muted'}">⏱ ${fmtRest(s.restTaken)} entre 2 séries · repos prévu ${fmtRest(+pv.rest || 0)} + effort${uni ? ' des 2 côtés' : ''} ≈ ${fmtRest(eff)}</span>`; })()
               : `<span class="muted small">⏱ ${fmtRest(s.restTaken)} depuis ta série précédente (changement d'exercice compris)</span>`; })() : ''}
           </div>
           ${rec ? `<div class="rec" data-a="applyRec" data-ei="${ei}" data-si="${si}">💡 <b>${rec.kg != null ? fmtKg(rec.kg) + ' kg × ' : ''}${rec.repsTxt || rec.reps}</b> — ${esc(rec.why)} <u>Appliquer</u></div>` : ''}
@@ -417,7 +419,8 @@ function viewProgram(pid) {
         <div class="tools"><button data-a="peUp" data-pid="${p.id}" data-ei="${ei}">↑</button><button data-a="peDown" data-pid="${p.id}" data-ei="${ei}">↓</button><button data-a="peDel" data-pid="${p.id}" data-ei="${ei}">✕</button></div></div>
       <div class="row"><button class="btn sm ghost" data-a="peSwap" data-pid="${p.id}" data-ei="${ei}">Changer d'exercice</button>
         <label class="chk"><input type="checkbox" data-f="pe.optional" data-pid="${p.id}" data-ei="${ei}" ${pe.optional ? 'checked' : ''}> Facultatif</label>
-        <label class="chk"><input type="checkbox" data-f="pe.superset" data-pid="${p.id}" data-ei="${ei}" ${pe.superset ? 'checked' : ''}> Superset avec le suivant</label></div>
+        <label class="chk"><input type="checkbox" data-f="pe.superset" data-pid="${p.id}" data-ei="${ei}" ${pe.superset ? 'checked' : ''}> Superset avec le suivant</label>
+        <label class="chk"><input type="checkbox" data-f="pe.uni" data-pid="${p.id}" data-ei="${ei}" ${(pe.uni ?? /unilat/i.test(findExercise(S, pe.exId).name)) ? 'checked' : ''}> Unilatéral (un côté puis l'autre)</label></div>
       <input data-f="pe.note" data-pid="${p.id}" data-ei="${ei}" value="${esc(pe.note)}" placeholder="Consigne (variante, technique…)">
       <div class="psets">
         <div class="pset head"><span>#</span><span>reps min</span><span>reps max</span><span>repos s</span><span>RPE</span><span></span></div>
@@ -1047,6 +1050,7 @@ const actions = {
     toast(s.kind === 'drop' ? 'Série dégressive' : s.kind === 'rp' ? 'Série rest-pause' : 'Série normale');
     save(); render();
   },
+  exUni(el) { const ex = S.active.exercises[+el.dataset.ei]; ex.uni = !isUni(S, ex); save(); render(); },
   exSuper(el) { closePicker(); const ex = S.active.exercises[+el.dataset.ei]; ex.superset = !ex.superset; save(); render(); },
   jump(el) { document.getElementById('ex' + el.dataset.ei)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
   exSwap(el) { closePicker();

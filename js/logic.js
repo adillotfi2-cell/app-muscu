@@ -179,9 +179,12 @@ export function warmupRec(S, rec) {
   return { kg: roundStep(rec.kg * 0.6, S.settings.step || 0.25, 'round'), reps: 10, why: 'Échauffement à ~60 %.' };
 }
 
+// Unilatéral : un côté puis l'autre (choix de l'exercice, sinon deviné d'après le nom)
+export const isUni = (S, ex) => ex.uni ?? /unilat/i.test(findExercise(S, ex.exId).name);
+
 export function sessionStats(S, s) {
   let sets = 0, tonnage = 0;
-  for (const ex of s.exercises) for (const st of doneWork(ex)) { sets++; tonnage += (+st.kg || 0) * (+st.reps || 0); }
+  for (const ex of s.exercises) { const k = isUni(S, ex) ? 2 : 1; for (const st of doneWork(ex)) { sets++; tonnage += (+st.kg || 0) * (+st.reps || 0) * k; } }
   return { sets, tonnage, dur: s.end ? new Date(s.end) - new Date(s.start) : Date.now() - new Date(s.start) };
 }
 
@@ -262,7 +265,7 @@ export function recapText(S, from, to, label) {
       if (!done.length) { L.push(`• ${findExercise(S, ex.exId).name} : non fait`); continue; }
       const parts = done.map(x => `${x.type === 'warmup' ? 'É ' : ''}${fmtKg(x.kg)}×${x.reps}${x.rpe !== '' && x.rpe != null ? '@' + x.rpe : ''}${x.restTaken ? ' r' + x.restTaken + 's' : ''}${x.note ? ' (' + x.note + ')' : ''}`);
       const tgt = ex.sets.find(x => x.type !== 'warmup')?.target;
-      L.push(`• ${findExercise(S, ex.exId).name}${tgt ? ` [cible ${ex.sets.filter(x => x.type !== 'warmup').length}×${tgt.repsMin}-${tgt.repsMax}]` : ''} : ${parts.join(', ')}${ex.note ? ' — ' + ex.note : ''}`);
+      L.push(`• ${findExercise(S, ex.exId).name}${isUni(S, ex) ? ' (unilatéral : charge et reps par côté, temps entre séries = 2 côtés + repos)' : ''}${tgt ? ` [cible ${ex.sets.filter(x => x.type !== 'warmup').length}×${tgt.repsMin}-${tgt.repsMax}]` : ''} : ${parts.join(', ')}${ex.note ? ' — ' + ex.note : ''}`);
     }
     if (s.note) L.push(`Note de séance : ${s.note}`);
     L.push(`Total : ${st.sets} séries de travail, ${Math.round(st.tonnage)} kg soulevés`);
