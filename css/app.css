@@ -536,3 +536,7 @@ details.mhist { border-bottom: 1px solid var(--line); padding: 4px 0; } details.
 .cdf .stepper { flex: 0 0 auto; width: 170px; }
 .cdsheet .link { background: none; border: 0; color: var(--acc2, #ffb15c); padding: 4px 0; font: inherit; }
 .cdsheet .note { margin-top: 10px; }
+
+/* ---- Page Poids ---- */
+.wl { padding: 11px 4px; border-top: 1px solid var(--line); }
+.wbig .stats4 b i { font-style: normal; }

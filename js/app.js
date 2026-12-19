@@ -32,7 +32,7 @@ const isStandalone = () => window.navigator.standalone || matchMedia('(display-m
 const routes = {
   '': viewHome, checkin: viewCheckin, session: viewSession, programs: viewPrograms, program: viewProgram,
   body: viewBody, history: viewHistory, library: viewLibrary, exercise: viewExercise, 'exercise-edit': viewExerciseEdit,
-  recap: viewRecap, settings: viewSettings, more: viewMore, summary: viewSummary, measures: viewMeasures, trophies: viewTrophies, photos: viewPhotos, 'photo-cam': viewPhotoCam,
+  recap: viewRecap, settings: viewSettings, more: viewMore, summary: viewSummary, weight: viewWeight, measures: viewMeasures, trophies: viewTrophies, photos: viewPhotos, 'photo-cam': viewPhotoCam,
 };
 
 function render() {
@@ -56,7 +56,7 @@ function tabOf(r) {
   if (['', 'checkin', 'session'].includes(r)) return 'home';
   if (['programs', 'program'].includes(r)) return 'programs';
   if (r === 'body') return 'body';
-  if (['trophies', 'photos', 'photo-cam', 'measures'].includes(r)) return 'more';
+  if (['trophies', 'photos', 'photo-cam', 'measures', 'weight'].includes(r)) return 'more';
   if (r === 'history' || r === 'summary') return 'history';
   return 'more';
 }
@@ -657,7 +657,7 @@ function weightCard() {
   const trend = a7 != null && p7 != null ? a7 - p7 : null;
   const pts = ws.filter(m => Date.now() - new Date(m.date) < 30 * 864e5).map(m => ({ x: m.date, y: +m.weight }));
   return `<div class="card wcard">
-    <div class="row sb"><div class="kicker">POIDS DU JOUR</div><a href="#/measures" class="small">Courbe →</a></div>
+    <div class="row sb"><div class="kicker">POIDS DU JOUR</div><a href="#/weight" class="small">Courbe →</a></div>
     <div class="wrow">
       <div class="stepper w"><button data-a="wStep" data-d="-0.1">−</button><input id="wday" inputmode="decimal" value="${today ? fmtKg(today.weight) : ''}" placeholder="${ws[0] ? fmtKg(ws[0].weight) : 'kg'}"><button data-a="wStep" data-d="0.1">+</button><span class="u">kg</span></div>
       <button class="btn ${today ? 'ghost' : ''}" data-a="wSave">${today ? 'Modifier' : 'Enregistrer'}</button>
@@ -669,6 +669,42 @@ function weightCard() {
     ${pts.length >= 3 ? lineChart(pts, { unit: 'kg', color: '#5aa9ff', neutral: true, height: 90 }) : ''}
   </div>`;
 }
+// ------------------------------------------------------------------ Poids : la courbe des pesées
+function viewWeight() {
+  const ws = (S.measures || []).filter(m => +m.weight > 0).sort((a, b) => new Date(a.date) - new Date(b.date));
+  const per = ui.wPeriod || 30;
+  const inP = ws.filter(m => per === 'all' || Date.now() - new Date(m.date) < per * 864e5);
+  const last = ws.at(-1), prev = ws.at(-2);
+  const avgOf = (a, b) => { const v = ws.filter(m => { const d = Date.now() - new Date(m.date); return d >= a * 864e5 && d < b * 864e5; }).map(m => +m.weight); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : null; };
+  const a7 = avgOf(0, 7), p7 = avgOf(7, 14);
+  const sg = (v, u = ' kg') => v == null ? '' : `<i class="${v <= 0 ? 'up' : 'down'}">${v > 0 ? '+' : v < 0 ? '−' : ''}${fmtKg(Math.round(Math.abs(v) * 100) / 100)}${u}</i>`;
+  const vals = inP.map(m => +m.weight);
+  const c = finishedSessions(S).filter(x => per === 'all' || Date.now() - new Date(x.start) < per * 864e5).flatMap(x => x.cardio || []);
+  const dDay = d => new Date(d).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+  return `<header class="top"><a class="back" data-a="back">‹</a><h1>Poids</h1></header>
+  <div class="card wbig">
+    <div class="kicker">DERNIÈRE PESÉE · ${last ? dDay(last.date) : '–'}</div>
+    <div class="bfbig">${last ? fmtKg(last.weight) : '–'}<span>kg</span> ${last && prev ? sg(+last.weight - +prev.weight) : ''}</div>
+    ${last && prev ? `<div class="muted small">par rapport au ${dDay(prev.date)} (${fmtKg(prev.weight)} kg)</div>` : ''}
+    <div class="stats4">
+      <div><b>${a7 != null ? fmtKg(Math.round(a7 * 10) / 10) : '–'}</b><span>moy. 7 jours</span></div>
+      <div><b>${a7 != null && p7 != null ? sg(a7 - p7, '') : '–'}</b><span>vs sem. d'avant</span></div>
+      <div><b>${vals.length ? fmtKg(Math.min(...vals)) : '–'}</b><span>min</span></div>
+      <div><b>${vals.length ? fmtKg(Math.max(...vals)) : '–'}</b><span>max</span></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="seg wide">${[[7, '7 j'], [30, '30 j'], [90, '3 mois'], ['all', 'Tout']].map(([k, n]) => `<button class="${per === k ? 'on' : ''}" data-a="wPer" data-v="${k}">${n}</button>`).join('')}</div>
+    ${lineChart(inP.map(m => ({ x: m.date, y: +m.weight })), { unit: 'kg', color: '#5aa9ff', neutral: true, height: 200 })}
+    ${inP.length >= 2 ? `<p class="small">Sur la période : <b>${fmtKg(inP[0].weight)} → ${fmtKg(inP.at(-1).weight)} kg</b> ${sg(+inP.at(-1).weight - +inP[0].weight)} · 🫀 cardio ${c.length ? `${c.length} fois, ${fmtKg(c.reduce((a, x) => a + (+x.min || 0), 0))} min` : 'aucun'}</p>` : ''}
+    <p class="muted small">Le poids du matin bouge facilement de 0,5 à 1 kg d'un jour à l'autre (eau, sel, repas). Fie-toi surtout à la moyenne sur 7 jours.</p>
+  </div>
+  <div class="card"><b>Toutes les pesées</b><div class="muted small">Glisse une ligne sur le côté pour la supprimer.</div>
+    ${ws.slice().reverse().map((m, i, r) => { const pv = r[i + 1]; return `<div class="swp"><i class="swl">🗑 Supprimer</i><i class="swr">Supprimer 🗑</i><div class="wl row sb" data-swipe="wDel" data-id="${m.id}"><span>${dDay(m.date)}</span><span><b>${fmtKg(m.weight)} kg</b> ${pv ? sg(+m.weight - +pv.weight) : ''}</span></div></div>`; }).join('') || '<p class="muted small">Aucune pesée pour l\'instant : note ton poids sur l\'accueil.</p>'}
+  </div>
+  <a class="card li-card" href="#/measures">📏 <b>Mensurations</b><div class="muted small">À part, une fois par mois, quand tu veux : tours de taille, bras… et masse grasse estimée.</div></a>`;
+}
+
 function viewMeasures() {
   const all = [...(S.measures || [])].sort((a, b) => new Date(b.date) - new Date(a.date));
   const full = all.filter(isFull);
@@ -920,6 +956,7 @@ function viewMore() {
   return `<header class="top"><h1>Plus</h1></header>
   <a class="card li-card" href="#/trophies"><b>🏅 Trophées</b><div class="muted small">${got} / ${tr.length * 5} paliers débloqués</div></a>
   <a class="card li-card" href="#/recap"><b>📋 Récap pour Claude</b><div class="muted small">Texte à copier pour analyser un mois de séances</div></a>
+  <a class="card li-card" href="#/weight"><b>⚖️ Poids</b><div class="muted small">Courbe de tes pesées du matin, moyenne 7 jours, historique</div></a>
   <a class="card li-card" href="#/measures"><b>📏 Mensurations</b><div class="muted small">Fiche mensuelle guidée, masse grasse estimée, courbes</div></a>
   <a class="card li-card" href="#/photos"><b>📸 Photos de suivi</b><div class="muted small">Face, profil, dos avec cadrage, et comparaison avant / après</div></a>
   <a class="card li-card" href="#/library"><b>📚 Bibliothèque d'exercices</b><div class="muted small">${allExercises(S).length} exercices · créer les tiens</div></a>
@@ -1053,6 +1090,13 @@ const actions = {
   calDay(el) { const d = new Date(el.dataset.d); const k = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; ui.calDay = ui.calDay === k ? null : k; render(); },
   backfill(el) { ui.backfill = { date: el.dataset.d, start: '18:00', end: '19:15' }; ui.checkin = {}; go('#/checkin/' + el.dataset.pid); },
   bfCancel() { ui.backfill = null; go('#/history'); },
+  wPer(el) { ui.wPeriod = el.dataset.v === 'all' ? 'all' : +el.dataset.v; render(); },
+  async wDel(el) {
+    const m = S.measures.find(x => x.id === el.dataset.id); if (!m) return false;
+    if (!await ask(`Supprimer la pesée du ${new Date(m.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })} (${fmtKg(m.weight)} kg) ?`)) return false;
+    if (MEASURES.some(([k]) => +m[k] > 0)) m.weight = ''; else S.measures = S.measures.filter(x => x !== m);
+    save(); render(); toast('Pesée supprimée');
+  },
   wStep(el) {
     const i = document.getElementById('wday');
     const v = num(i.value) === '' ? num(i.placeholder) : num(i.value);
