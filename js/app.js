@@ -8,7 +8,7 @@ import { lineChart, radarChart } from './charts.js';
 import {
   SLOTS, CHECKIN, ciPct, fmtCi, slotOf, fmtKg, fmtDate, fmtTime, fmtDT, fmtDur, fmtRest, checkinScore, doneWork,
   finishedSessions, weekBounds, volume, muscleState, statusOf, nextProgram, recoveryWarnings,
-  lastPerf, recommend, isUni, equipOf, warmupRec, sessionStats, recapText, e1rm, CARDIO, cardioText, machineSetup, setupText, SETUP_LABEL,
+  lastPerf, recommend, isUni, equipOf, warmupRec, sessionStats, recapText, e1rm, CARDIO, cardioText, machineSetup, setupText, SETUP_LABEL, CABLE_ACC,
 } from './logic.js';
 
 let S = load();
@@ -264,7 +264,7 @@ function exerciseCard(ex, ei) {
       <button class="optbtn" data-a="exMenu" data-ei="${ei}">${ex.superset ? '⛓ ' : ''}Options ⋯</button></div>
     <button class="unitog ${uni ? 'on' : ''}" data-a="exUni" data-ei="${ei}"><span class="sw"><i></i></span><span><b>${uni ? 'Unilatéral' : 'Bilatéral'}</b><small>${uni ? 'un côté puis l\'autre · charge et reps par côté' : 'les deux côtés en même temps'}</small></span></button>
     <div class="eqrow"><span>Matériel</span>${[...new Set(['H', 'P', 'M', 'B', eq])].map(k => `<button class="eqc ${k === eq ? 'on' : ''}" data-a="exEquip" data-ei="${ei}" data-v="${k}">${EQ_ICON[k] || ''} ${EQUIPMENT[k]}</button>`).join('')}<button class="eqc more" data-a="exEquipMore" data-ei="${ei}">…</button></div>
-    ${machineSetup(S, ex) ? `<button class="setupbtn ${setupText(S, ex) ? 'on' : ''}" data-a="exSetup" data-ei="${ei}"><span>🪑</span><span>${setupText(S, ex) ? `<b>Réglage</b> ${esc(setupText(S, ex))}` : 'Noter le réglage de la machine'}</span><i>✎</i></button>` : ''}
+    ${machineSetup(S, ex) ? `<button class="setupbtn ${setupText(S, ex) ? 'on' : ''}" data-a="exSetup" data-ei="${ei}"><span>${equipOf(S, ex) === 'P' ? '🔧' : '🪑'}</span><span>${setupText(S, ex) ? `<b>Réglage</b> ${esc(setupText(S, ex))}` : (equipOf(S, ex) === 'P' ? 'Noter le réglage de la poulie (hauteur, accessoire)' : 'Noter le réglage de la machine')}</span><i>✎</i></button>` : ''}
     ${ex.pnote ? `<div class="pnote">📌 ${esc(ex.pnote)}</div>` : ''}
     ${lp ? `<div class="last">Dernière fois : ${fmtDate(lp.session.start)}, ${SLOTS[lp.session.slot]}</div>` : `<div class="last">Première fois sur cet exercice avec ce matériel (${EQUIPMENT[eq].toLowerCase()}).</div>`}
     <div class="sets">
@@ -277,13 +277,20 @@ function exerciseCard(ex, ei) {
         const timed = e.mode === 'time';
         return `<div class="swp"><i class="swl">🗑 Supprimer</i><i class="swr">Supprimer 🗑</i><div class="set2 ${s.done ? 'done' : ''} ${s.type} ${s.kind && s.kind !== 'normal' ? 'k-' + s.kind : ''}" data-swipe="setSwipeDel" data-ei="${ei}" data-si="${si}" data-label="${label}">
           <div class="srow">
-            <button class="n" ${isW ? '' : `data-a="setKind" data-ei="${ei}" data-si="${si}"`}>${label}${s.kind && s.kind !== 'normal' ? `<i>${KINDS[s.kind]}</i>` : ''}</button>
+            <button class="n" ${isW ? '' : `data-a="setKind" data-ei="${ei}" data-si="${si}"`}>${label}${s.kind && s.kind !== 'normal' ? `<i>${KINDS[s.kind]}</i>` : uni && s.lr ? '<i>D</i>' : ''}</button>
             <div class="stepper"><button data-a="step" data-k="kg" data-d="-1" data-ei="${ei}" data-si="${si}">−</button><input inputmode="decimal" data-f="set.kg" data-ei="${ei}" data-si="${si}" value="${dec(s.kg)}" placeholder="${rec?.kg != null ? fmtKg(rec.kg) : 'kg'}"><button data-a="step" data-k="kg" data-d="1" data-ei="${ei}" data-si="${si}">+</button><span class="u">kg</span></div>
             <div class="stepper"><button data-a="step" data-k="reps" data-d="-1" data-ei="${ei}" data-si="${si}">−</button><input inputmode="numeric" data-f="set.reps" data-ei="${ei}" data-si="${si}" value="${esc(s.reps)}" placeholder="${rec ? rec.reps : ''}"><button data-a="step" data-k="reps" data-d="1" data-ei="${ei}" data-si="${si}">+</button><span class="u">${timed ? 'sec' : 'reps'}</span></div>
             <button class="ok" data-a="validate" data-ei="${ei}" data-si="${si}">✓</button>
           </div>
+          ${uni && s.lr ? `<div class="srow lrow">
+            <span class="n side">G</span>
+            <div class="stepper"><button data-a="step" data-k="Lkg" data-d="-1" data-ei="${ei}" data-si="${si}">−</button><input inputmode="decimal" data-f="set.Lkg" data-ei="${ei}" data-si="${si}" value="${dec(s.Lkg)}" placeholder="${s.kg !== '' ? fmtKg(s.kg) : 'kg'}"><button data-a="step" data-k="Lkg" data-d="1" data-ei="${ei}" data-si="${si}">+</button><span class="u">kg gauche</span></div>
+            <div class="stepper"><button data-a="step" data-k="Lreps" data-d="-1" data-ei="${ei}" data-si="${si}">−</button><input inputmode="numeric" data-f="set.Lreps" data-ei="${ei}" data-si="${si}" value="${esc(s.Lreps ?? '')}" placeholder="${s.reps !== '' ? s.reps : ''}"><button data-a="step" data-k="Lreps" data-d="1" data-ei="${ei}" data-si="${si}">+</button><span class="u">${timed ? 'sec' : 'reps'} gauche</span></div>
+            <span></span>
+          </div>` : ''}
           <div class="sinfo">
-            ${s.done ? `<span class="small donel">✔ ${fmtKg(s.kg)} kg × ${s.reps}${timed ? ' s' : ''}${s.rpe !== '' && s.rpe != null ? ` · RPE ${fmtKg(s.rpe)}` : ''}</span><span class="muted small">objectif ${tgt}</span>` : `<span class="muted small">${tgt}${s.target.note ? ' · ' + esc(s.target.note) : ''}</span>`}
+            ${uni ? `<button class="lrchip ${s.lr ? 'on' : ''}" data-a="lrTog" data-ei="${ei}" data-si="${si}">${s.lr ? 'Droite ≠ gauche' : 'Droite = gauche'}</button>` : ''}
+            ${s.done ? `<span class="small donel">✔ ${s.lr ? 'D ' : ''}${fmtKg(s.kg)} kg × ${s.reps}${timed ? ' s' : ''}${s.lr ? ` · G ${fmtKg(s.Lkg)} kg × ${s.Lreps}${timed ? ' s' : ''}` : ''}${s.rpe !== '' && s.rpe != null ? ` · RPE ${fmtKg(s.rpe)}` : ''}</span><span class="muted small">objectif ${tgt}</span>` : `<span class="muted small">${tgt}${s.target.note ? ' · ' + esc(s.target.note) : ''}</span>`}
             ${prev ? `<span class="prev small">Dernière fois : <b>${fmtKg(prev.kg)} × ${prev.reps}</b>${prev.rpe !== '' && prev.rpe != null ? ' @' + fmtKg(prev.rpe) : ''}</span>` : ''}
             ${s.pr ? `<span class="pr small">🏆 Record</span>` : ''}
           </div>
@@ -559,7 +566,7 @@ function viewSessionDetail(id) {
   </div>
   ${s.exercises.map(ex => { const e = findExercise(S, ex.exId); const d = ex.sets.filter(x => x.done); return `<div class="card">
     <a href="#/exercise/${ex.exId}"><b>${esc(e.name)}</b></a>${d.length ? '' : ' <span class="tag">non fait</span>'}
-    ${d.map(x => `<div class="row sb small"><span>${x.type === 'warmup' ? 'É' : 'Série'} : ${fmtKg(x.kg)} kg × ${x.reps}${x.rpe !== '' && x.rpe != null ? ' @' + fmtKg(x.rpe) : ''}</span><span class="muted">${x.doneAt ? fmtTime(x.doneAt) : ''}</span></div>${x.note ? `<div class="muted small">↳ ${esc(x.note)}</div>` : ''}`).join('')}
+    ${d.map(x => `<div class="row sb small"><span>${x.type === 'warmup' ? 'É' : 'Série'} : ${x.lr ? 'D ' : ''}${fmtKg(x.kg)} kg × ${x.reps}${x.lr ? ` · G ${fmtKg(x.Lkg)} kg × ${x.Lreps}` : ''}${x.rpe !== '' && x.rpe != null ? ' @' + fmtKg(x.rpe) : ''}</span><span class="muted">${x.doneAt ? fmtTime(x.doneAt) : ''}</span></div>${x.note ? `<div class="muted small">↳ ${esc(x.note)}</div>` : ''}`).join('')}
     ${ex.note ? `<div class="pnote">${esc(ex.note)}</div>` : ''}</div>`; }).join('')}
   ${s.note ? `<div class="card">${esc(s.note)}</div>` : ''}
   ${cardioCard(s)}
@@ -1036,6 +1043,7 @@ const actions = {
     if (s.kg === '' && rec?.kg != null) s.kg = rec.kg;
     if (s.reps === '' && rec?.reps != null) s.reps = rec.reps;
     if (s.reps === '') { info('Indique le nombre de répétitions.'); return; }
+    if (s.lr) { if (s.Lkg === '' || s.Lkg == null) s.Lkg = s.kg; if (s.Lreps === '' || s.Lreps == null) s.Lreps = s.reps; }
     const now = Date.now();
     const prev = S.active.exercises.flatMap(e => e.sets).filter(x => x.done && x.doneAt).map(x => new Date(x.doneAt).getTime()).sort((a, b) => b - a)[0];
     let pr = null;
@@ -1074,7 +1082,7 @@ const actions = {
     const input = el.parentElement.querySelector('input');
     let v = s[k] === '' ? num(input.placeholder) : +s[k];
     if (v === '' || isNaN(v)) v = 0;
-    const inc = k === 'kg' ? (+S.settings.kgButtonStep || 1) : (findExercise(S, ex.exId).mode === 'time' ? 5 : 1);
+    const inc = k === 'kg' || k === 'Lkg' ? (+S.settings.kgButtonStep || 1) : (findExercise(S, ex.exId).mode === 'time' ? 5 : 1);
     v = Math.max(0, +(v + d * inc).toFixed(2));
     s[k] = v; input.value = dec(v);
     save();
@@ -1162,16 +1170,18 @@ const actions = {
   exSetup(el) {
     const ei = +el.dataset.ei, ex = S.active.exercises[ei], keys = machineSetup(S, ex), st = ex.setup || {};
     modal.hidden = false;
-    modal.innerHTML = `<div class="sheet"><div class="row sb"><b>🪑 Réglage de la machine</b><button class="btn sm ghost" data-a="pickClose">Fermer</button></div>
-      <p class="muted small">${esc(findExercise(S, ex.exId).name)} · note le numéro du cran ou du trou. Il sera repris tout seul la prochaine fois.</p>
-      <div id="setupform">${keys.map(k => `<div class="cdf"><div class="cdl"><b>${SETUP_LABEL[k]}</b></div><div class="stepper"><button data-a="setupStep" data-k="${k}" data-d="-1">−</button><input inputmode="decimal" data-k="${k}" value="${dec(st[k] ?? '')}" placeholder="–"><button data-a="setupStep" data-k="${k}" data-d="1">+</button><span class="u">cran</span></div></div>`).join('')}
+    modal.innerHTML = `<div class="sheet"><div class="row sb"><b>${equipOf(S, ex) === 'P' ? '🔧 Réglage de la poulie' : '🪑 Réglage de la machine'}</b><button class="btn sm ghost" data-a="pickClose">Fermer</button></div>
+      <p class="muted small">${esc(findExercise(S, ex.exId).name)} · ${equipOf(S, ex) === 'P' ? 'note le cran de hauteur (le numéro sur la colonne, en partant du bas) et la poignée utilisée.' : 'note le numéro du cran ou du trou.'} Il sera repris tout seul la prochaine fois.</p>
+      <div id="setupform">${keys.map(k => k === 'acc' ? `<div class="cdf col"><div class="cdl"><b>${SETUP_LABEL[k]}</b></div><div class="accchips">${CABLE_ACC.map(a => `<button class="eqc ${st.acc === a ? 'on' : ''}" data-a="setupAcc" data-v="${a}">${a}</button>`).join('')}</div><input type="hidden" data-k="acc" value="${esc(st.acc || '')}"></div>` : `<div class="cdf"><div class="cdl"><b>${SETUP_LABEL[k]}</b></div><div class="stepper"><button data-a="setupStep" data-k="${k}" data-d="-1">−</button><input inputmode="decimal" data-k="${k}" value="${dec(st[k] ?? '')}" placeholder="–"><button data-a="setupStep" data-k="${k}" data-d="1">+</button><span class="u">${k === 'hauteur' ? 'cran' : 'cran'}</span></div></div>`).join('')}
       <input class="note" data-k="note" value="${esc(st.note || '')}" placeholder="Autre réglage (poignées, butée, appui…)"></div>
       <button class="btn big" data-a="setupSave" data-ei="${ei}">Enregistrer le réglage</button></div>`;
   },
+  setupAcc(el) { const h = modal.querySelector('#setupform input[data-k=acc]'); const on = h.value !== el.dataset.v; h.value = on ? el.dataset.v : '';
+    modal.querySelectorAll('[data-a=setupAcc]').forEach(b => b.classList.toggle('on', on && b === el)); },
   setupStep(el) { const inp = modal.querySelector(`#setupform input[data-k="${el.dataset.k}"]`); inp.value = dec(Math.max(0, (num(inp.value) || 0) + +el.dataset.d)); },
   setupSave(el) {
     const ex = S.active.exercises[+el.dataset.ei], st = {};
-    modal.querySelectorAll('#setupform [data-k]').forEach(i => { const v = i.value.trim(); if (v !== '') st[i.dataset.k] = i.dataset.k === 'note' ? v : num(v); });
+    modal.querySelectorAll('#setupform [data-k]').forEach(i => { const v = i.value.trim(); if (v !== '') st[i.dataset.k] = i.dataset.k === 'note' || i.dataset.k === 'acc' ? v : num(v); });
     ex.setup = st; save(); closePicker(); render(); toast('Réglage retenu pour la prochaine fois');
   },
   exEquipMore(el) {
@@ -1250,6 +1260,11 @@ const actions = {
     const s = S.sessions.find(x => x.id === ui.cd.sid);
     if (!await ask('Supprimer ce cardio ?')) return;
     s.cardio.splice(ui.cd.idx, 1); save(); closePicker(); render();
+  },
+  lrTog(el) {
+    const s = S.active.exercises[+el.dataset.ei].sets[+el.dataset.si];
+    s.lr = !s.lr; if (s.lr) { s.Lkg ??= ''; s.Lreps ??= ''; }
+    save(); render();
   },
   exUp(el) { closePicker(); move(S.active.exercises, +el.dataset.ei, -1); save(); render(); },
   exDown(el) { closePicker(); move(S.active.exercises, +el.dataset.ei, 1); save(); render(); },
