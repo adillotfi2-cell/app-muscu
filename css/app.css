@@ -540,3 +540,6 @@ details.mhist { border-bottom: 1px solid var(--line); padding: 4px 0; } details.
 /* ---- Page Poids ---- */
 .wl { padding: 11px 4px; border-top: 1px solid var(--line); }
 .wbig .stats4 b i { font-style: normal; }
+/* les étiquettes « Supprimer » ne doivent jamais capter le doigt (bloquaient le bouton ✓) */
+.swp > i { pointer-events: none; z-index: 0; }
+.swp > [data-swipe] { position: relative; z-index: 1; }
