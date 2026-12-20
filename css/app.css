@@ -543,3 +543,16 @@ details.mhist { border-bottom: 1px solid var(--line); padding: 4px 0; } details.
 /* les étiquettes « Supprimer » ne doivent jamais capter le doigt (bloquaient le bouton ✓) */
 .swp > i { pointer-events: none; z-index: 0; }
 .swp > [data-swipe] { position: relative; z-index: 1; }
+
+/* ---- Échauffement plus clair ---- */
+.warmcard { display: block !important; }
+.warmcard h3 { margin: 6px 0 4px; font-size: 21px; font-weight: 800; }
+.warmcard .btn.big { margin: 12px 0 2px; }
+
+/* ---- Réglage des machines ---- */
+.setupbtn { display: flex; align-items: center; gap: 10px; width: 100%; margin: 8px 0 2px; padding: 9px 12px; border-radius: 12px; font: inherit; font-size: 14px; text-align: left;
+  color: var(--mut); background: transparent; border: 1px dashed var(--line); }
+.setupbtn > span:nth-child(2) { flex: 1; }
+.setupbtn.on { color: var(--txt); border-style: solid; background: rgba(233,194,122,.07); border-color: rgba(233,194,122,.3); }
+.setupbtn.on b { color: var(--gold); margin-right: 4px; }
+.setupbtn i { font-style: normal; opacity: .6; }

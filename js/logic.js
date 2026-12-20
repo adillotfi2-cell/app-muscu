@@ -195,6 +195,24 @@ export function sessionStats(S, s) {
 }
 
 // ---------- Récapitulatif texte pour analyse ----------
+// ------------------------------------------------------------------ Réglages des machines guidées (seulement ce qui se règle vraiment)
+export const SETUP_LABEL = { siege: 'Siège (hauteur)', dossier: 'Dossier', rouleau: 'Rouleau / appui des jambes', epaules: 'Appuis d\'épaules (hauteur)', amplitude: 'Position de départ (amplitude)' };
+export function machineSetup(S, ex) {
+  if (equipOf(S, ex) !== 'M') return null; // poulies, haltères, barre… : pas de réglage de siège
+  const n = findExercise(S, ex.exId).name.toLowerCase();
+  if (/presse|leg press/.test(n)) return ['dossier'];
+  if (/hack|debout|pendul|belt squat|mollets.*debout/.test(n)) return ['epaules'];
+  if (/leg extension|extension.*(jambe|quadri)|leg curl|ischio|curl.*jambe/.test(n)) return ['dossier', 'rouleau'];
+  if (/pec deck|butterfly|écarté|oiseau|reverse fly|fly/.test(n)) return ['siege', 'amplitude'];
+  if (/abduct|adduct/.test(n)) return ['amplitude'];
+  return ['siege'];
+}
+export function setupText(S, ex) {
+  const keys = machineSetup(S, ex); const st = ex.setup || {};
+  if (!keys) return '';
+  return [...keys.filter(k => st[k] !== '' && st[k] != null).map(k => `${SETUP_LABEL[k].split(' (')[0].toLowerCase()} ${fmtKg(st[k])}`), st.note].filter(Boolean).join(', ');
+}
+
 // ------------------------------------------------------------------ Cardio (machines de salle)
 // [clé, libellé, unité, pas, aide]
 export const CARDIO = {
@@ -349,7 +367,7 @@ export function recapText(S, from, to, label) {
         return `${x.type === 'warmup' ? 'É ' : ''}${fmtKg(x.kg)}×${x.reps}${timed ? 's' : ''}${x.rpe !== '' && x.rpe != null ? '@' + fmtKg(x.rpe) : ''}${kind}${x.pr ? ' 🏆' : ''}${rest}${x.note ? ' (' + x.note + ')' : ''}`;
       });
       const tgt = ex.sets.find(x => x.type !== 'warmup')?.target;
-      L.push(`• ${findExercise(S, ex.exId).name} (${(EQUIPMENT[equipOf(S, ex)] || '').toLowerCase()})${isUni(S, ex) ? ' (unilatéral : charge et reps par côté, temps entre séries = 2 côtés + repos)' : ''}${ex.superset ? ' (superset avec le suivant)' : ''}${tgt ? ` [cible ${ex.sets.filter(x => x.type !== 'warmup').length}×${tgt.repsMin}-${tgt.repsMax}]` : ''} : ${parts.join(', ')}${ex.note ? ' — ' + ex.note : ''}`);
+      L.push(`• ${findExercise(S, ex.exId).name} (${(EQUIPMENT[equipOf(S, ex)] || '').toLowerCase()}${setupText(S, ex) ? ' — réglage : ' + setupText(S, ex) : ''})${isUni(S, ex) ? ' (unilatéral : charge et reps par côté, temps entre séries = 2 côtés + repos)' : ''}${ex.superset ? ' (superset avec le suivant)' : ''}${tgt ? ` [cible ${ex.sets.filter(x => x.type !== 'warmup').length}×${tgt.repsMin}-${tgt.repsMax}]` : ''} : ${parts.join(', ')}${ex.note ? ' — ' + ex.note : ''}`);
     }
     if ((s.cardio || []).length) for (const c of s.cardio) L.push(`Cardio après la séance — ${cardioText(c)}`);
     else if (s.cardioAnswer === 'non') L.push('Cardio : non (pas le temps ou pas l\'envie ce jour-là)');

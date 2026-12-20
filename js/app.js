@@ -8,7 +8,7 @@ import { lineChart, radarChart } from './charts.js';
 import {
   SLOTS, CHECKIN, ciPct, fmtCi, slotOf, fmtKg, fmtDate, fmtTime, fmtDT, fmtDur, fmtRest, checkinScore, doneWork,
   finishedSessions, weekBounds, volume, muscleState, statusOf, nextProgram, recoveryWarnings,
-  lastPerf, recommend, isUni, equipOf, warmupRec, sessionStats, recapText, e1rm, CARDIO, cardioText,
+  lastPerf, recommend, isUni, equipOf, warmupRec, sessionStats, recapText, e1rm, CARDIO, cardioText, machineSetup, setupText, SETUP_LABEL,
 } from './logic.js';
 
 let S = load();
@@ -182,7 +182,7 @@ function syncProgram(A) {
     if (!works.length) return null;
     const pe = old.find(o => o.exId === ex.exId) || { note: ex.pnote || '' };
     return {
-      ...pe, exId: ex.exId, optional: !!ex.optional, superset: !!ex.superset, ...(ex.uni != null ? { uni: ex.uni } : {}), ...(ex.equip ? { equip: ex.equip } : {}),
+      ...pe, exId: ex.exId, optional: !!ex.optional, superset: !!ex.superset, ...(ex.uni != null ? { uni: ex.uni } : {}), ...(ex.equip ? { equip: ex.equip } : {}), ...(ex.setup ? { setup: ex.setup } : {}),
       sets: works.map(x => {
         const t = { ...x.target, rest: x.rest === '' || x.rest == null ? x.target.rest : +x.rest };
         if (x.kind && x.kind !== 'normal') t.kind = x.kind; else delete t.kind;
@@ -197,7 +197,9 @@ function syncProgram(A) {
 function lastSetup(pe) {
   const prev = finishedSessions(S).flatMap(s => s.exercises).find(e => e.exId === pe.exId && (e.equip || e.uni != null)) || {};
   const equip = pe.equip || prev.equip, uni = pe.uni ?? prev.uni;
-  return { ...(equip ? { equip } : {}), ...(uni != null ? { uni } : {}) };
+  // réglage de la machine : celui du programme, sinon celui de la dernière séance sur cet exercice
+  const setup = pe.setup || finishedSessions(S).flatMap(s => s.exercises).find(e => e.exId === pe.exId && e.setup)?.setup;
+  return { ...(equip ? { equip } : {}), ...(uni != null ? { uni } : {}), ...(setup ? { setup: { ...setup } } : {}) };
 }
 function sessionExercise(pe) {
   const sets = [];
@@ -227,7 +229,7 @@ const KINDS = { normal: '', drop: 'D', rp: 'RP' };
 // Chrono de séance h:mm:ss, mis à jour chaque seconde
 const EQ_ICON = { H: '🏋️', P: '🪢', M: '⚙️', B: '➖', S: '🏗️', C: '🤸', K: '🔔', E: '〰️', X: '•' };
 const fmtChrono = ms => { const t = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0'); };
-const chronoText = A => A.workStart ? fmtChrono(Date.now() - new Date(A.workStart)) : 'Échauffement ' + fmtChrono(Date.now() - new Date(A.start));
+const chronoText = A => A.workStart ? fmtChrono(Date.now() - new Date(A.workStart)) : 'Échauff. ' + fmtChrono(Date.now() - new Date(A.start));
 setInterval(() => { const el = document.getElementById('elapsed'); if (el && S.active) el.textContent = chronoText(S.active); }, 1000);
 
 function viewSession() {
@@ -238,7 +240,7 @@ function viewSession() {
   <header class="top"><h1>${esc(A.programName.split(' — ')[0])}</h1><span class="muted small">${fmtDT(A.start)} · ${SLOTS[A.slot]}</span></header>
   ${A.backfill ? `<div class="warn">📅 Saisie d'une séance passée : ${fmtDate(A.start)}, ${fmtTime(A.start)}–${fmtTime(A.backfill.end)}. Pas de minuteur.</div>` : ''}
   ${exerciseStrip()}
-  ${!A.workStart ? `<div class="card warmcard"><div><b>🔥 Échauffement en cours</b><div class="muted small">Ce temps n'est pas compté dans ta séance. Le chrono d'entraînement démarre tout seul à ta première série validée, ou touche le bouton.</div></div><button class="btn sm" data-a="workGo">C'est parti</button></div>` : ''}
+  ${!A.workStart ? `<div class="card warmcard"><div class="kicker">🔥 ÉCHAUFFEMENT EN COURS</div><h3>Tu as fini ton échauffement ?</h3><div class="muted small">Le chrono en haut compte pour l'instant ton échauffement : il n'entre pas dans la durée de ta séance. Quand tu es prêt, touche le bouton (sinon, ça se fera tout seul à ta première série validée).</div><button class="btn big" data-a="workGo">Oui, je commence la séance</button></div>` : ''}
   ${A.exercises.map((ex, ei) => exerciseCard(ex, ei) + (ex.superset && ei < A.exercises.length - 1 ? '<div class="sslink">⛓ SUPERSET · enchaîne sans repos</div>' : '')).join('')}
   <button class="btn ghost" data-a="addSessionEx">+ Ajouter un exercice</button>
   <div class="card"><textarea data-f="sess.note" placeholder="Note de séance">${esc(A.note || '')}</textarea></div>
@@ -262,6 +264,7 @@ function exerciseCard(ex, ei) {
       <button class="optbtn" data-a="exMenu" data-ei="${ei}">${ex.superset ? '⛓ ' : ''}Options ⋯</button></div>
     <button class="unitog ${uni ? 'on' : ''}" data-a="exUni" data-ei="${ei}"><span class="sw"><i></i></span><span><b>${uni ? 'Unilatéral' : 'Bilatéral'}</b><small>${uni ? 'un côté puis l\'autre · charge et reps par côté' : 'les deux côtés en même temps'}</small></span></button>
     <div class="eqrow"><span>Matériel</span>${[...new Set(['H', 'P', 'M', 'B', eq])].map(k => `<button class="eqc ${k === eq ? 'on' : ''}" data-a="exEquip" data-ei="${ei}" data-v="${k}">${EQ_ICON[k] || ''} ${EQUIPMENT[k]}</button>`).join('')}<button class="eqc more" data-a="exEquipMore" data-ei="${ei}">…</button></div>
+    ${machineSetup(S, ex) ? `<button class="setupbtn ${setupText(S, ex) ? 'on' : ''}" data-a="exSetup" data-ei="${ei}"><span>🪑</span><span>${setupText(S, ex) ? `<b>Réglage</b> ${esc(setupText(S, ex))}` : 'Noter le réglage de la machine'}</span><i>✎</i></button>` : ''}
     ${ex.pnote ? `<div class="pnote">📌 ${esc(ex.pnote)}</div>` : ''}
     ${lp ? `<div class="last">Dernière fois : ${fmtDate(lp.session.start)}, ${SLOTS[lp.session.slot]}</div>` : `<div class="last">Première fois sur cet exercice avec ce matériel (${EQUIPMENT[eq].toLowerCase()}).</div>`}
     <div class="sets">
@@ -1156,6 +1159,21 @@ const actions = {
     save(); render();
   },
   exEquip(el) { closePicker(); const ex = S.active.exercises[+el.dataset.ei]; ex.equip = el.dataset.v; save(); render(); toast(`${EQUIPMENT[ex.equip]} : retenu pour la prochaine fois`); },
+  exSetup(el) {
+    const ei = +el.dataset.ei, ex = S.active.exercises[ei], keys = machineSetup(S, ex), st = ex.setup || {};
+    modal.hidden = false;
+    modal.innerHTML = `<div class="sheet"><div class="row sb"><b>🪑 Réglage de la machine</b><button class="btn sm ghost" data-a="pickClose">Fermer</button></div>
+      <p class="muted small">${esc(findExercise(S, ex.exId).name)} · note le numéro du cran ou du trou. Il sera repris tout seul la prochaine fois.</p>
+      <div id="setupform">${keys.map(k => `<div class="cdf"><div class="cdl"><b>${SETUP_LABEL[k]}</b></div><div class="stepper"><button data-a="setupStep" data-k="${k}" data-d="-1">−</button><input inputmode="decimal" data-k="${k}" value="${dec(st[k] ?? '')}" placeholder="–"><button data-a="setupStep" data-k="${k}" data-d="1">+</button><span class="u">cran</span></div></div>`).join('')}
+      <input class="note" data-k="note" value="${esc(st.note || '')}" placeholder="Autre réglage (poignées, butée, appui…)"></div>
+      <button class="btn big" data-a="setupSave" data-ei="${ei}">Enregistrer le réglage</button></div>`;
+  },
+  setupStep(el) { const inp = modal.querySelector(`#setupform input[data-k="${el.dataset.k}"]`); inp.value = dec(Math.max(0, (num(inp.value) || 0) + +el.dataset.d)); },
+  setupSave(el) {
+    const ex = S.active.exercises[+el.dataset.ei], st = {};
+    modal.querySelectorAll('#setupform [data-k]').forEach(i => { const v = i.value.trim(); if (v !== '') st[i.dataset.k] = i.dataset.k === 'note' ? v : num(v); });
+    ex.setup = st; save(); closePicker(); render(); toast('Réglage retenu pour la prochaine fois');
+  },
   exEquipMore(el) {
     const ei = +el.dataset.ei, eq = equipOf(S, S.active.exercises[ei]);
     modal.hidden = false;
