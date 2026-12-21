@@ -142,6 +142,15 @@ function gauge(m, x) {
 }
 
 // ------------------------------------------------------------------ Check-in
+// réponses rapides du check-in : 0 / 25 / 50 / 75 / 100 %
+const CI_EMO = ['😫', '😕', '😐', '🙂', '🔥'];
+const CI_QUICK = {
+  energie: ['À plat', 'Fatigué', 'Moyen', 'En forme', 'À fond'],
+  sommeil: ['Très mal', 'Mal', 'Moyen', 'Bien', 'Excellent'],
+  stress: ['Très stressé', 'Stressé', 'Moyen', 'Calme', 'Détendu'],
+  courbatures: ['Très courbaturé', 'Courbaturé', 'Un peu', 'Presque rien', 'Aucune'],
+  motivation: ['Aucune', 'Faut y aller', 'Moyenne', 'Motivé', 'Énorme'],
+};
 function viewCheckin(pid) {
   const p = S.programs.find(x => x.id === pid);
   if (!p) return '<p>Programme introuvable.</p>';
@@ -155,11 +164,12 @@ function viewCheckin(pid) {
     <button class="btn sm ghost" data-a="bfCancel">Annuler la saisie passée</button></div>`
     : `<div class="card"><b>${esc(p.name)}</b><div class="muted">Nous sommes le ${fmtDT(new Date())} · créneau ${SLOTS[slotOf(new Date())]}</div></div>`}
   <div class="card">
-    <p class="muted">Comment te sens-tu ? Remplis chaque jauge en la touchant ou en glissant le doigt : vide = au plus bas, pleine = au top.</p>
+    <p class="muted">Comment te sens-tu ? Choisis une réponse rapide, ou règle la jauge au pourcentage près en la touchant ou en glissant le doigt.</p>
     ${CHECKIN.map(([k, n, lo, hi]) => `<div class="cig">
       <div class="row sb"><span>${n}</span><b class="cv" id="cv-${k}">${c[k] != null ? ciPct(c[k]) + ' %' : 'à remplir'}</b></div>
       <div class="cbar ${c[k] != null ? 'set' : ''}" data-ck="${k}"><div class="cfill" style="width:${c[k] != null ? ciPct(c[k]) : 0}%"></div><i style="left:25%"></i><i style="left:33.33%"></i><i style="left:50%"></i><i style="left:66.67%"></i><i style="left:75%"></i></div>
       <div class="row sb ends"><span>${lo}</span><span>${hi}</span></div>
+      <div class="cichips">${CI_QUICK[k].map((t, i) => `<button class="cichip ${c[k] != null && Math.abs(ciPct(c[k]) - i * 25) < 1 ? 'on' : ''}" data-a="ciQuick" data-k="${k}" data-p="${i * 25}"><span>${CI_EMO[i]}</span>${t}</button>`).join('')}</div>
     </div>`).join('')}
     <textarea data-f="ci.note" placeholder="Note (repas, douleur, contexte…)">${esc(c.note || '')}</textarea>
   </div>
@@ -1266,6 +1276,14 @@ const actions = {
     s.lr = !s.lr; if (s.lr) { s.Lkg ??= ''; s.Lreps ??= ''; }
     save(); render();
   },
+  ciQuick(el) {
+    const k = el.dataset.k, pc = +el.dataset.p;
+    ui.checkin[k] = 1 + 4 * pc / 100;
+    const g = el.closest('.cig');
+    g.querySelector('.cbar').classList.add('set'); g.querySelector('.cfill').style.width = pc + '%';
+    document.getElementById('cv-' + k).textContent = pc + ' %';
+    g.querySelectorAll('.cichip').forEach(b => b.classList.toggle('on', b === el));
+  },
   exUp(el) { closePicker(); move(S.active.exercises, +el.dataset.ei, -1); save(); render(); },
   exDown(el) { closePicker(); move(S.active.exercises, +el.dataset.ei, 1); save(); render(); },
   async exDel(el) { closePicker(); if (await ask('Retirer cet exercice de la séance ?')) { S.active.exercises.splice(+el.dataset.ei, 1); save(); render(); } },
@@ -1522,6 +1540,7 @@ function ciSet(bar, x) {
   bar.classList.add('set');
   bar.querySelector('.cfill').style.width = p * 100 + '%';
   const cv = document.getElementById('cv-' + k); if (cv) cv.textContent = Math.round(p * 100) + ' %';
+  bar.closest('.cig')?.querySelectorAll('.cichip').forEach(b => b.classList.toggle('on', Math.abs(+b.dataset.p - p * 100) < 1));
 }
 document.addEventListener('pointerdown', e => {
   const bar = e.target.closest('.cbar'); if (!bar) return;

@@ -565,3 +565,11 @@ details.mhist { border-bottom: 1px solid var(--line); padding: 4px 0; } details.
 .lrow .u { font-size: 9px; }
 .accchips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .cdf.col { flex-direction: column; align-items: stretch; }
+
+/* ---- Check-in : réponses rapides ---- */
+.cichips { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin-top: 8px; }
+.cichip { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 2px; border-radius: 12px; font: inherit; font-size: 10.5px; font-weight: 600; line-height: 1.15;
+  color: var(--mut); background: var(--card2); border: 1px solid var(--line); text-align: center; min-height: 54px; justify-content: center; }
+.cichip span { font-size: 19px; }
+.cichip.on { color: #fff; border-color: transparent; background: var(--grad); box-shadow: 0 4px 14px rgba(255,77,46,.3); }
+.cichip:active { transform: scale(.96); }
