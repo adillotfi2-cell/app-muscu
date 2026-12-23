@@ -121,13 +121,19 @@ export function recoveryWarnings(S, program) {
 export const equipOf = (S, ex) => ex.equip || findExercise(S, ex.exId).equip;
 
 // Dernière perf du même exercice ; avec equip, seulement sur le même matériel (charges comparables)
-export function lastPerf(S, exId, excludeId, equip) {
+// Dernière perf sur l'exercice, d'abord dans la MÊME séance (même programme) :
+// ailleurs, l'ordre et la fatigue des muscles changent, la charge n'est pas comparable.
+export function lastPerf(S, exId, excludeId, equip, programId) {
+  let other = null;
   for (const s of finishedSessions(S)) {
     if (s.id === excludeId) continue;
     const ex = s.exercises.find(e => e.exId === exId && (!equip || equipOf(S, e) === equip));
-    if (ex && doneWork(ex).length) return { session: s, sets: doneWork(ex) };
+    if (!ex || !doneWork(ex).length) continue;
+    const r = { session: s, sets: doneWork(ex), pos: s.exercises.indexOf(ex) + 1 };
+    if (!programId || s.programId === programId) return r;
+    other ||= { ...r, other: true };
   }
-  return null;
+  return other;
 }
 
 function roundStep(v, step, mode) {
@@ -149,7 +155,7 @@ export function recommend(S, exId, idx, target, session, inc = 1, equip) {
   const unit = inc === 1 ? 'rep' : 's';
   const lo = target.repsMin, hi = target.repsMax, rpe = target.rpe || 8;
   const step = S.settings.step || 0.25;
-  const lp = lastPerf(S, exId, session?.id, equip);
+  const lp = lastPerf(S, exId, session?.id, equip, session?.programId);
   const low = (checkinScore(session?.checkin) ?? 3) <= 2;
   if (!lp) return { kg: null, reps: lo, repsTxt: `${lo}-${hi}`, why: `Première fois : trouve une charge pour ${lo}-${hi} reps à RPE ${fmtKg(rpe)}.` };
   const sets = lp.sets;
@@ -182,8 +188,12 @@ export function recommend(S, exId, idx, target, session, inc = 1, equip) {
     why = reps > refReps ? `Même charge, +${reps - refReps} ${unit}${reps - refReps > 1 ? 's' : ''} par rapport à la dernière fois.`
       : `Même charge et ${reps} ${unit}s : tiens le haut de fourchette sur toutes les séries, ensuite la charge montera.`;
   }
+  if (lp.other) { // référence venant d'une autre séance : on ne pousse pas la charge
+    kg = refKg; reps = Math.max(lo, Math.min(hi, refReps)); repsTxt = `${lo}-${hi}`;
+    why = `Première fois dans cette séance. Repère pris en ${lp.session.programName?.split(' ')[0] || 'autre séance'} (${fmtKg(refKg)} × ${refReps}), où l'ordre et la fatigue sont différents : ajuste selon tes sensations.`;
+  }
   if (low) why += ' Forme basse aujourd\'hui : reste prudent.';
-  return { kg: refKg > 0 ? kg : (refKg === 0 ? 0 : null), reps, repsTxt, why, ref };
+  return { kg: refKg > 0 ? kg : (refKg === 0 ? 0 : null), reps, repsTxt, why, ref, other: lp.other ? (lp.session.programName || '').split(' ')[0] || 'autre séance' : null };
 }
 
 export function warmupRec(S, rec) {
@@ -306,20 +316,25 @@ export function recapText(S, from, to, label) {
   }
 
   // Progression par exercice
-  L.push('', '== PROGRESSION PAR EXERCICE (meilleure série, 1RM estimé Epley) ==');
+  L.push('', '== PROGRESSION PAR EXERCICE ET PAR SÉANCE (meilleure série, 1RM estimé Epley) ==',
+    'Important : un même exercice fait dans deux séances différentes est suivi séparément. Sa place dans la séance et la fatigue des muscles changent, donc ne compare la progression qu\'à l\'intérieur d\'une même séance. Une stagnation d\'une séance à l\'autre est normale.');
   const byEx = {};
   for (const s of sessions) for (const ex of s.exercises) {
     const w = doneWork(ex); if (!w.length) continue;
     const best = w.reduce((b, x) => e1rm(+x.kg, +x.reps) > e1rm(+b.kg, +b.reps) ? x : b, w[0]);
     const gaps = w.map((x, i) => i && x.restTaken ? x.restTaken - (+w[i - 1].rest || 0) : null).filter(v => v != null);
-    (byEx[ex.exId + '|' + equipOf(S, ex)] ||= []).push({ d: s.start, best, e: e1rm(+best.kg, +best.reps), n: w.length, over: gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : null });
+    (byEx[(s.programName || '?') + '|' + ex.exId + '|' + equipOf(S, ex)] ||= []).push({ d: s.start, pos: s.exercises.indexOf(ex) + 1, best, e: e1rm(+best.kg, +best.reps), n: w.length, over: gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : null });
   }
-  for (const id in byEx) {
+  let lastProg = null;
+  for (const id of Object.keys(byEx).sort((x, y) => x.split('|')[0].localeCompare(y.split('|')[0]) || byEx[x][byEx[x].length - 1].pos - byEx[y][byEx[y].length - 1].pos)) {
     const a = byEx[id], f = a[0], l = a[a.length - 1];
+    const [pn, xid, eq] = id.split('|');
+    if (pn !== lastProg) { L.push(`-- ${pn} --`); lastProg = pn; }
+    const others = Object.keys(byEx).filter(k => k !== id && k.endsWith('|' + xid + '|' + eq)).map(k => k.split('|')[0].split(' ')[0]);
+    const posTxt = [...new Set(a.map(x => x.pos))].join('/');
     const delta = f.e && l.e ? ` (${l.e >= f.e ? '+' : ''}${fmtKg(Math.round((l.e / f.e - 1) * 1000) / 10)} %)` : '';
     const ov = v => v == null ? '–' : `${v >= 0 ? '+' : '−'}${fmtRest(Math.round(Math.abs(v)))}`;
-    const [xid, eq] = id.split('|');
-    L.push(`${findExercise(S, xid).name} (${(EQUIPMENT[eq] || eq || '').toLowerCase()}) : ${a.length} séance(s) · ${fmtKg(f.best.kg)}×${f.best.reps} → ${fmtKg(l.best.kg)}×${l.best.reps}${delta} · temps entre séries au-delà du repos prévu : ${ov(f.over)} → ${ov(l.over)}`);
+    L.push(`${findExercise(S, xid).name} (${(EQUIPMENT[eq] || eq || '').toLowerCase()}, n°${posTxt} dans la séance${others.length ? ', aussi fait en ' + others.join(', ') + ' : suivi à part' : ''}) : ${a.length} séance(s) · ${fmtKg(f.best.kg)}×${f.best.reps} → ${fmtKg(l.best.kg)}×${l.best.reps}${delta} · temps entre séries au-delà du repos prévu : ${ov(f.over)} → ${ov(l.over)}`);
   }
 
   // Mesures

@@ -266,7 +266,7 @@ function viewSession() {
 function exerciseCard(ex, ei) {
   const e = findExercise(S, ex.exId);
   const eq = equipOf(S, ex);
-  const lp = lastPerf(S, ex.exId, S.active.id, eq);
+  const lp = lastPerf(S, ex.exId, S.active.id, eq, S.active.programId);
   const allDone = ex.sets.length && ex.sets.every(s => s.done);
   const total = S.active.exercises.length;
   let wn = 0;
@@ -293,7 +293,7 @@ function exerciseCard(ex, ei) {
     <div class="eqrow"><span>Matériel</span>${[...new Set(['H', 'P', 'M', 'B', eq])].map(k => `<button class="eqc ${k === eq ? 'on' : ''}" data-a="exEquip" data-ei="${ei}" data-v="${k}">${EQ_ICON[k] || ''} ${EQUIPMENT[k]}</button>`).join('')}<button class="eqc more" data-a="exEquipMore" data-ei="${ei}">…</button></div>
     ${machineSetup(S, ex) ? `<button class="setupbtn ${setupText(S, ex) ? 'on' : ''}" data-a="exSetup" data-ei="${ei}"><span>${equipOf(S, ex) === 'P' ? '🔧' : '🪑'}</span><span>${setupText(S, ex) ? `<b>Réglage</b> ${esc(setupText(S, ex))}` : (equipOf(S, ex) === 'P' ? 'Noter le réglage de la poulie (hauteur, accessoire)' : 'Noter le réglage de la machine')}</span><i>✎</i></button>` : ''}
     ${ex.pnote ? `<div class="pnote">📌 ${esc(ex.pnote)}</div>` : ''}
-    ${lp ? `<div class="last">Dernière fois : ${fmtDate(lp.session.start)}, ${SLOTS[lp.session.slot]}</div>` : `<div class="last">Première fois sur cet exercice avec ce matériel (${EQUIPMENT[eq].toLowerCase()}).</div>`}
+    ${lp ? `<div class="last">${lp.other ? `Jamais fait dans cette séance · repère pris en ${esc(lp.session.programName?.split(' ')[0] || 'autre séance')} le ${fmtDate(lp.session.start)} (ordre et fatigue différents)` : `Dernière fois dans cette séance : ${fmtDate(lp.session.start)}, ${SLOTS[lp.session.slot]}`}</div>` : `<div class="last">Première fois sur cet exercice avec ce matériel (${EQUIPMENT[eq].toLowerCase()}).</div>`}
     <div class="sets">
       ${ex.sets.map((s, si) => {
         const rec = s.done ? null : recFor(ex, si);
@@ -351,6 +351,7 @@ function goalCard(rec, s, ei, si, timed, isW) {
   let badge, cls;
   if (isW) { badge = 'Échauffement'; cls = 'warm'; }
   else if (!ref) { badge = '1re fois'; cls = 'new'; }
+  else if (rec.other) { badge = 'Nouveau ici'; cls = 'new'; }
   else if (rec.kg != null && rec.kg > rk + 0.001) { badge = `▲ +${fmtKg(Math.round((rec.kg - rk) * 100) / 100)} kg`; cls = 'up'; }
   else if (rec.kg != null && rec.kg < rk - 0.001) { badge = `▼ ${fmtKg(Math.round((rec.kg - rk) * 100) / 100)} kg`; cls = 'down'; }
   else if (+rec.reps > rr) { badge = `▲ +${+rec.reps - rr} ${timed ? 's' : 'rep' + (+rec.reps - rr > 1 ? 's' : '')}`; cls = 'up'; }
@@ -361,7 +362,7 @@ function goalCard(rec, s, ei, si, timed, isW) {
     <div class="g-top"><span class="g-k">🎯 OBJECTIF${isW ? '' : ` SÉRIE ${si + 1 - S.active.exercises[ei].sets.slice(0, si).filter(x => x.type === 'warmup').length}`}</span><span class="g-b">${badge}</span></div>
     <div class="g-main">${rec.kg != null ? `<b>${fmtKg(rec.kg)}</b><small>kg</small><i>×</i>` : ''}<b>${reps}</b><small>${rec.repsTxt === 'max' ? '' : u}</small>${rec.kg == null && !isW ? '<em>charge à trouver</em>' : ''}</div>
     <div class="g-why">${esc(rec.why)}</div>
-    <div class="g-last">${isW ? '' : `Cible du programme <b>${s.kind === 'drop' ? 'dégressive' : s.kind === 'rp' ? 'rest-pause' : `${s.target.repsMin}-${s.target.repsMax} ${u}`}</b> · RPE ${fmtKg(s.target.rpe)}`}${ref ? `${isW ? '' : '<br>'}Dernière fois <b>${fmtKg(ref.kg)} × ${ref.reps}</b>${ref.rpe !== '' && ref.rpe != null ? ` @${fmtKg(ref.rpe)}` : ''}` : ''}</div>
+    <div class="g-last">${isW ? '' : `Cible du programme <b>${s.kind === 'drop' ? 'dégressive' : s.kind === 'rp' ? 'rest-pause' : `${s.target.repsMin}-${s.target.repsMax} ${u}`}</b> · RPE ${fmtKg(s.target.rpe)}`}${ref ? `${isW ? '' : '<br>'}${rec.other ? `Repère en ${esc(rec.other)}` : 'Dernière fois'} <b>${fmtKg(ref.kg)} × ${ref.reps}</b>${ref.rpe !== '' && ref.rpe != null ? ` @${fmtKg(ref.rpe)}` : ''}` : ''}</div>
     <button class="g-go" data-a="applyRec" data-ei="${ei}" data-si="${si}">${applied ? '✓ Objectif chargé' : 'Viser cet objectif'}</button>
   </div>`;
 }
