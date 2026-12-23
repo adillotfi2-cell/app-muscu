@@ -7,7 +7,7 @@ import { computeTrophies, trophyLevels, weekStreak, TIERS } from './trophies.js'
 import { lineChart, radarChart } from './charts.js';
 import {
   SLOTS, CHECKIN, ciPct, fmtCi, slotOf, fmtKg, fmtDate, fmtTime, fmtDT, fmtDur, fmtRest, checkinScore, doneWork,
-  finishedSessions, weekBounds, volume, muscleState, statusOf, nextProgram, recoveryWarnings,
+  finishedSessions, weekBounds, cycleBounds, volume, muscleState, statusOf, nextProgram, recoveryWarnings,
   lastPerf, recommend, isUni, equipOf, warmupRec, sessionStats, recapText, e1rm, CARDIO, cardioText, defaultTarget, machineSetup, setupText, SETUP_LABEL, CABLE_ACC,
 } from './logic.js';
 
@@ -16,7 +16,7 @@ const save = () => persist(S);
 const main = document.getElementById('main');
 const modal = document.getElementById('modal');
 const ui = {
-  checkin: {}, backfill: null, calMonth: 0, calDay: null, bodyRange: 'week', selMuscle: null, libQ: '', libMuscle: '', libEquip: '',
+  checkin: {}, backfill: null, calMonth: 0, calDay: null, bodyRange: 'cycle', selMuscle: null, libQ: '', libMuscle: '', libEquip: '',
   pickQ: '', pickMuscle: '', onPick: null, recapRange: '30',
 };
 
@@ -67,7 +67,8 @@ function viewHome() {
   const next = nextProgram(S);
   const warn = recoveryWarnings(S, next);
   const [ws, we] = weekBounds(S, 0);
-  const st = muscleState(S, volume(S, ws, we).vol);
+  const cb = cycleBounds(S, 0);
+  const st = muscleState(S, volume(S, ...(cb || [ws, we])).vol);
   const behind = Object.entries(st).filter(([, x]) => x.target > 0).sort((a, b) => a[1].ratio - b[1].ratio).slice(0, 5);
   const overs = Object.entries(st).filter(([, x]) => x.over);
   const last = finishedSessions(S)[0];
@@ -105,7 +106,7 @@ function viewHome() {
       </details>
     </div>` : ''}
   <div class="card">
-    <div class="row sb"><div class="kicker">TON CORPS CETTE SEMAINE</div><a href="#/body" class="small">Détail →</a></div>
+    <div class="row sb"><div class="kicker">TON CORPS ${cb ? 'CE CYCLE' : 'CETTE SEMAINE'}</div><a href="#/body" class="small">Détail →</a></div>
     ${bodyHTML(st, null, 'mini')}
     ${overs.length ? `<div class="warn">🔥 Volume trop élevé : ${overs.map(([m, x]) => `${MUSCLES[m]} (${fmtKg(x.v)}/${x.max})`).join(', ')}</div>` : ''}
     <div class="kicker" style="margin-top:10px">EN RETARD SUR LA CIBLE</div>
@@ -215,7 +216,7 @@ function sessionExercise(pe) {
   const sets = [];
   if (S.settings.autoWarmup) sets.push(makeSet('warmup', { repsMin: 8, repsMax: 10, rest: 60, rpe: 5, note: '' }));
   pe.sets.forEach(t => sets.push(makeSet('work', t)));
-  return { exId: pe.exId, pnote: pe.note || '', optional: !!pe.optional, superset: !!pe.superset, ...lastSetup(pe), note: '', sets };
+  return { exId: pe.exId, pnote: pe.note || '', optional: !!pe.optional, superset: !!pe.superset, ...(pe.noVolume ? { noVolume: true } : {}), ...lastSetup(pe), note: '', sets };
 }
 
 function recFor(ex, si) {
@@ -266,7 +267,7 @@ function viewSession() {
 function exerciseCard(ex, ei) {
   const e = findExercise(S, ex.exId);
   const eq = equipOf(S, ex);
-  const lp = lastPerf(S, ex.exId, S.active.id, eq, S.active.programId);
+  const lp = lastPerf(S, ex.exId, S.active.id, eq, S.active.programId, S.programs.find(p => p.id === S.active.programId)?.ignoreBefore);
   const allDone = ex.sets.length && ex.sets.every(s => s.done);
   const total = S.active.exercises.length;
   let wn = 0;
@@ -350,6 +351,8 @@ function goalCard(rec, s, ei, si, timed, isW) {
   const rk = ref ? +ref.kg || 0 : null, rr = ref ? +ref.reps || 0 : null;
   let badge, cls;
   if (isW) { badge = 'Échauffement'; cls = 'warm'; }
+  else if (rec.start) { badge = `Départ ${S.programVersion || ''}`.trim(); cls = 'new'; }
+  else if (rec.fix) { badge = 'À fixer'; cls = 'new'; }
   else if (!ref) { badge = '1re fois'; cls = 'new'; }
   else if (rec.other) { badge = 'Nouveau ici'; cls = 'new'; }
   else if (rec.kg != null && rec.kg > rk + 0.001) { badge = `▲ +${fmtKg(Math.round((rec.kg - rk) * 100) / 100)} kg`; cls = 'up'; }
@@ -535,6 +538,8 @@ function viewProgram(pid) {
 
 // ------------------------------------------------------------------ Corps
 function bodyRange() {
+  if (ui.bodyRange === 'cycle' && cycleBounds(S, 0)) return [...cycleBounds(S, 0), 'Ce cycle'];
+  if (ui.bodyRange === 'lastcycle' && cycleBounds(S, -1)) return [...cycleBounds(S, -1), 'Cycle précédent'];
   if (ui.bodyRange === 'last') return [...weekBounds(S, -1), 'Semaine dernière'];
   if (ui.bodyRange === '7d') { const to = new Date(); return [new Date(to - 7 * 864e5), new Date(+to + 1), '7 derniers jours']; }
   return [...weekBounds(S, 0), 'Cette semaine'];
@@ -545,7 +550,7 @@ function viewBody() {
   const st = muscleState(S, vol);
   const sel = ui.selMuscle;
   return `<header class="top"><h1>Corps</h1></header>
-  <div class="seg wide">${[['week', 'Cette semaine'], ['last', 'Sem. dernière'], ['7d', '7 jours']].map(([k, n]) => `<button class="${ui.bodyRange === k ? 'on' : ''}" data-a="bodyRange" data-v="${k}">${n}</button>`).join('')}</div>
+  <div class="seg wide">${[['cycle', 'Ce cycle'], ['lastcycle', 'Cycle préc.'], ['week', 'Semaine'], ['7d', '7 jours']].map(([k, n]) => `<button class="${ui.bodyRange === k ? 'on' : ''}" data-a="bodyRange" data-v="${k}">${n}</button>`).join('')}</div>
   <div class="card bodycard">${bodyHTML(st, sel)}
     <div class="legend"><span>0</span><div class="grad"></div><span>cible</span><span class="over-dot"></span><span>trop</span></div>
   </div>
@@ -1701,7 +1706,7 @@ function onField(e) {
     case 'ps': { const s = prog(el.dataset.pid).exercises[+el.dataset.ei].sets[+el.dataset.si]; s[key] = key === 'note' ? val : (num(val) === '' ? s[key] : num(val)); break; }
     case 'st': S.settings[key] = ['step', 'secondaryWeight', 'weekStart', 'kgButtonStep', 'height'].includes(key) ? (num(val) || (key === 'step' ? 0.25 : 0)) : val; if (!live) { save(); render(); } break;
     case 'rr': if (live) return; { const v = num(val); const [k, i] = key.split('_'); S.settings.repRange ||= { comp: [8, 10], iso: [10, 12] };
-      if (v !== '' && v >= 1 && v <= 30) S.settings.repRange[k][+i] = v; const r = S.settings.repRange[k]; if (r[0] > r[1]) r.reverse(); } break;
+      if (v !== '' && v >= 1 && v <= 12) S.settings.repRange[k][+i] = v; else if (v > 12) toast('12 reps maximum'); const r = S.settings.repRange[k]; if (r[0] > r[1]) r.reverse(); } break;
     case 'tg': S.settings.targets[el.dataset.m][+key] = num(val) === '' ? 0 : num(val); break;
     case 'lib': if (key === 'q') ui.libQ = val; else if (key === 'muscle') ui.libMuscle = val; else ui.libEquip = val; renderLibList(); return;
     case 'pick': if (key === 'q') ui.pickQ = val; else ui.pickMuscle = val; renderPickList(); return;
