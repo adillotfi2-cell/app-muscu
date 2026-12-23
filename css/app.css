@@ -623,3 +623,10 @@ main.reorder .card.ex.lift { transition: none; position: relative; z-index: 5; b
 .goal.applied .g-go { background: rgba(62,207,145,.15); color: #7ef0b5; box-shadow: none; }
 .g-main i { font-family: 'Inter', sans-serif; font-weight: 700; font-size: 24px; }
 .g-last { line-height: 1.5; }
+
+/* ---- Bouton Ajouter dans les listes d'exercices ---- */
+.li.pkrow { display: flex; align-items: center; gap: 10px; }
+.pkrow .pkt { flex: 1; min-width: 0; color: inherit; text-decoration: none; }
+.pkadd { flex: none; padding: 9px 13px; border: 0; border-radius: 12px; font: inherit; font-size: 14px; font-weight: 800; color: #fff;
+  background: var(--grad); box-shadow: 0 4px 14px rgba(255,77,46,.25); white-space: nowrap; }
+.pkadd:active { transform: scale(.96); }

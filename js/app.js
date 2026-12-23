@@ -949,7 +949,7 @@ function viewLibrary() {
 function renderLibList() {
   const el = document.getElementById('liblist'); if (!el) return;
   const list = filterExercises(ui.libQ, ui.libMuscle, ui.libEquip);
-  el.innerHTML = `<p class="muted small">${list.length} résultat(s)</p>` + list.map(e => `<a class="li" href="#/exercise/${e.id}"><b>${esc(e.name)}</b>${e.custom ? ' <span class="tag">perso</span>' : ''}<div class="muted small">${muscleNames(e.primary)} · ${EQUIPMENT[e.equip] || ''}</div></a>`).join('');
+  el.innerHTML = `<p class="muted small">${list.length} résultat(s)</p>` + list.map(e => `<div class="li pkrow"><a class="pkt" href="#/exercise/${e.id}"><b>${esc(e.name)}</b>${e.custom ? ' <span class="tag">perso</span>' : ''}<div class="muted small">${muscleNames(e.primary)} · ${EQUIPMENT[e.equip] || ''}</div></a>${S.active ? `<button class="pkadd" data-a="libAdd" data-id="${e.id}">＋ Ajouter</button>` : ''}</div>`).join('');
 }
 function viewExercise(id) {
   const e = findExercise(S, id);
@@ -967,6 +967,7 @@ function viewExercise(id) {
   const heaviest = pts.length ? pts.reduce((b, p) => p.kg > b.kg ? p : b) : null;
   const q = encodeURIComponent(`${e.name} technique exécution`);
   return `<header class="top"><a class="back" data-a="back">‹</a><h1 class="sm">${esc(e.name)}</h1></header>
+  ${S.active && !S.active.exercises.some(x => x.exId === id) ? `<button class="btn" data-a="libAdd" data-id="${id}">＋ Ajouter à la séance en cours</button>` : ''}
   <div class="card"><div>Matériel : <b>${EQUIPMENT[e.equip] || '–'}</b></div><div>Principaux : <b>${muscleNames(e.primary) || '–'}</b></div><div>Secondaires : ${muscleNames(e.secondary) || '–'}</div>
   ${e.custom ? `<div class="row"><a class="btn sm ghost" href="#/exercise-edit/${e.id}">Modifier</a><button class="btn sm ghost danger" data-a="exCustomDel" data-id="${e.id}">Supprimer</button></div>` : ''}</div>
   <div class="card"><b>Progression</b>
@@ -1071,17 +1072,25 @@ function viewSettings() {
 }
 
 // ------------------------------------------------------------------ Sélecteur d'exercice
-function openPicker(cb) {
-  ui.onPick = cb; ui.pickQ = ''; ui.pickMuscle = '';
+function openPicker(cb, verb = 'Ajouter') {
+  ui.onPick = cb; ui.pickVerb = verb; ui.pickQ = ''; ui.pickMuscle = '';
   modal.hidden = false;
   modal.innerHTML = `<div class="sheet"><div class="row sb"><b>Choisir un exercice</b><button class="btn sm ghost" data-a="pickClose">Fermer</button></div>
-    ${filtersHTML('pick', '', '', '')}<a class="btn sm ghost" href="#/exercise-edit/new" data-a="pickClose">+ Créer un exercice</a><div id="picklist"></div></div>`;
+    ${filtersHTML('pick', '', '', '')}<button class="btn sm ghost" data-a="pickCreate">+ Créer un exercice</button><div id="picklist"></div></div>`;
   renderPickList();
-  modal.querySelector('input').focus();
 }
 function renderPickList() {
   const list = filterExercises(ui.pickQ, ui.pickMuscle, '');
-  modal.querySelector('#picklist').innerHTML = list.slice(0, 200).map(e => `<div class="li" data-a="pick" data-id="${e.id}"><b>${esc(e.name)}</b><div class="muted small">${muscleNames(e.primary)} · ${EQUIPMENT[e.equip] || ''}</div></div>`).join('');
+  modal.querySelector('#picklist').innerHTML = list.slice(0, 200).map(e => `<div class="li pkrow" data-a="pick" data-id="${e.id}"><div class="pkt"><b>${esc(e.name)}</b><div class="muted small">${muscleNames(e.primary)} · ${EQUIPMENT[e.equip] || ''}</div></div><button class="pkadd" data-a="pick" data-id="${e.id}">＋ ${ui.pickVerb || 'Ajouter'}</button></div>`).join('') || '<p class="muted small">Aucun exercice trouvé. Crée-le avec le bouton ci-dessus.</p>';
+}
+function addToSession(id, stay) {
+  if (!S.active) return;
+  const ex = sessionExercise({ exId: id, note: '', sets: [1, 2, 3].map(() => defaultTarget(S, id)) });
+  S.active.exercises.push(ex); save();
+  if (!stay) { toast(`✓ ${findExercise(S, id).name} ajouté à la séance`); go('#/session'); }
+  render();
+  const ei = S.active.exercises.length - 1; ui.exTog?.set(S.active.exercises[ei], true); render();
+  setTimeout(() => document.getElementById('ex' + ei)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
 }
 function closePicker() { modal.hidden = true; modal.innerHTML = ''; ui.onPick = null; }
 
@@ -1290,7 +1299,7 @@ const actions = {
         S.active.exercises.splice(ei + 1, 0, { exId: id, ...lastSetup({ exId: id }), pnote: '', optional: false, note: '', sets: rest.length ? rest : [makeSet('work', defaultTarget(S, id))] });
       }
       save(); render();
-    });
+    }, 'Choisir');
   },
   applyRec(el) {
     const ex = S.active.exercises[+el.dataset.ei], s = ex.sets[+el.dataset.si];
@@ -1363,13 +1372,7 @@ const actions = {
   exUp(el) { closePicker(); move(S.active.exercises, +el.dataset.ei, -1); save(); render(); },
   exDown(el) { closePicker(); move(S.active.exercises, +el.dataset.ei, 1); save(); render(); },
   async exDel(el) { closePicker(); if (await ask('Retirer cet exercice de la séance ?')) { S.active.exercises.splice(+el.dataset.ei, 1); save(); render(); } },
-  addSessionEx() {
-    openPicker(id => {
-      S.active.exercises.push(sessionExercise({ exId: id, note: '', sets: [1, 2, 3].map(() => defaultTarget(S, id)) }));
-      save(); render();
-      setTimeout(() => document.getElementById('ex' + (S.active.exercises.length - 1))?.scrollIntoView({ behavior: 'smooth' }), 50);
-    });
-  },
+  addSessionEx() { openPicker(id => addToSession(id, true)); },
   async finishSession() {
     const A = S.active;
     const n = A.exercises.reduce((a, e) => a + doneWork(e).length, 0);
@@ -1420,13 +1423,16 @@ const actions = {
     const p = prog(el.dataset.pid);
     openPicker(id => { p.exercises.push({ exId: id, note: '', optional: false, sets: [1, 2, 3].map(() => defaultTarget(S, id)) }); save(); render(); });
   },
-  peSwap(el) { const pe = prog(el.dataset.pid).exercises[+el.dataset.ei]; openPicker(id => { pe.exId = id; save(); render(); }); },
+  peSwap(el) { const pe = prog(el.dataset.pid).exercises[+el.dataset.ei]; openPicker(id => { pe.exId = id; save(); render(); }, 'Choisir'); },
   psAdd(el) { const pe = prog(el.dataset.pid).exercises[+el.dataset.ei]; pe.sets.push({ ...(pe.sets[pe.sets.length - 1] || defaultTarget(S, pe.exId)), note: '' }); save(); render(); },
   psDel(el) { const pe = prog(el.dataset.pid).exercises[+el.dataset.ei]; pe.sets.splice(+el.dataset.si, 1); save(); render(); },
   psCopy(el) { const pe = prog(el.dataset.pid).exercises[+el.dataset.ei]; const f = pe.sets[0]; if (f) pe.sets = pe.sets.map(() => ({ ...f })); save(); render(); },
 
   // Sélecteur
-  pick(el) { const cb = ui.onPick; closePicker(); cb?.(el.dataset.id); },
+  pick(el) { const cb = ui.onPick; closePicker(); if (cb) { cb(el.dataset.id); toast(`✓ ${findExercise(S, el.dataset.id).name}`); } },
+  // créer un exercice depuis le sélecteur : une fois enregistré, il est ajouté là où on l'avait demandé
+  pickCreate() { ui.pendingPick = { cb: ui.onPick, back: location.hash }; closePicker(); go('#/exercise-edit/new'); },
+  libAdd(el) { addToSession(el.dataset.id); },
   pickClose() { closePicker(); },
   workGo() { closePicker(); S.active.workStart = new Date().toISOString(); save(); render(); toast('⏱ Chrono d\'entraînement lancé'); },
   chronoMenu() {
@@ -1484,7 +1490,10 @@ const actions = {
     if (id === 'new') {
       let nid = 'perso-' + slug(name); while (allExercises(S).some(e => e.id === nid)) nid += '-2';
       S.customExercises.push({ id: nid, name, equip: fd.get('equip'), mode: fd.get('mode'), primary, secondary, custom: true });
-      save(); go('#/exercise/' + nid);
+      save();
+      const pp = ui.pendingPick; ui.pendingPick = null;
+      if (pp?.cb) { go(pp.back || '#/'); setTimeout(() => { pp.cb(nid); toast(`✓ ${name} créé et ajouté`); }, 60); }
+      else go('#/exercise/' + nid);
     } else {
       Object.assign(S.customExercises.find(x => x.id === id), { name, equip: fd.get('equip'), mode: fd.get('mode'), primary, secondary });
       save(); go('#/exercise/' + id);
