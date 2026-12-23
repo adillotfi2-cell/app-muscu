@@ -1,6 +1,6 @@
 import { MEASURES, analyse } from './measures.js';
 import { findExercise, MUSCLES } from './store.js';
-import { EQUIPMENT } from './exercises.js';
+import { EQUIPMENT, repKind } from './exercises.js';
 
 export const SLOTS = { matin: 'Matin', midi: 'Midi', aprem: 'Après-midi', soir: 'Soir' };
 // [clé, nom, extrémité vide, extrémité pleine] — stockée de 1 (jauge vide) à 5 (jauge pleine)
@@ -137,6 +137,13 @@ function roundStep(v, step, mode) {
 
 export const e1rm = (kg, reps) => kg > 0 && reps > 0 ? kg * (1 + reps / 30) : 0;
 
+// Fourchette de reps par défaut d'un exercice (polyarticulaire / isolation)
+export function repRange(S, exId) {
+  const k = repKind(findExercise(S, exId)), rr = S.settings.repRange || { comp: [8, 10], iso: [10, 12] };
+  return k === 'time' ? [30, 45] : rr[k];
+}
+export const defaultTarget = (S, exId) => { const [a, b] = repRange(S, exId); return { repsMin: a, repsMax: b, rest: 105, rpe: 8, note: '' }; };
+
 // Conseil pour la série de travail n° idx (0-based)
 export function recommend(S, exId, idx, target, session, inc = 1, equip) {
   const unit = inc === 1 ? 'rep' : 's';
@@ -261,6 +268,8 @@ export function recapText(S, from, to, label) {
   L.push(`RÉCAP MUSCULATION — ${label}`);
   L.push(`Période : ${from.toLocaleDateString('fr-FR')} → ${new Date(to - 1).toLocaleDateString('fr-FR')}`);
   L.push(`Objectif : ${GOALS[S.settings.goal] || S.settings.goal} · pas de charge ${fmtKg(S.settings.step)} kg · séries indirectes comptées ×${S.settings.secondaryWeight}`);
+  { const r = S.settings.repRange || { comp: [8, 10], iso: [10, 12] };
+    L.push(`Fourchettes de reps préférées : polyarticulaires ${r.comp[0]}-${r.comp[1]}, isolation ${r.iso[0]}-${r.iso[1]} (12 max ; propose des objectifs appuyés sur des études et dans ces fourchettes, sauf si elles freinent la progression).`); }
   L.push(`Séances terminées : ${sessions.length}`);
   const cd = sessions.flatMap(s => s.cardio || []);
   if (sessions.length) {

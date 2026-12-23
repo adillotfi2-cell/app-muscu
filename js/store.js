@@ -1,4 +1,4 @@
-import { LIBRARY, MUSCLES } from './exercises.js';
+import { LIBRARY, MUSCLES, repKind } from './exercises.js';
 
 const KEY = 'muscu.v1';
 export const MAX_PROGRAMS = 7;
@@ -83,8 +83,20 @@ function defaultPrograms() {
   ];
 }
 
+// Applique les fourchettes de reps choisies à tous les programmes (et aux séries pas encore faites de la séance en cours)
+export function applyRepRanges(S) {
+  const rr = S.settings.repRange || { comp: [8, 10], iso: [10, 12] };
+  const fix = (exId, t, done) => {
+    const k = repKind(findExercise(S, exId)); if (k === 'time' || done) return;
+    if (t.repsMax <= 8 && t.repsMin < rr[k][0]) return; // série lourde volontairement basse : on la garde
+    [t.repsMin, t.repsMax] = rr[k];
+  };
+  for (const p of S.programs || []) for (const pe of p.exercises) for (const t of pe.sets) fix(pe.exId, t);
+  if (S.active) for (const ex of S.active.exercises) for (const st of ex.sets) if (st.type !== 'warmup' && st.target) fix(ex.exId, st.target, st.done);
+}
+
 function defaults() {
-  return {
+  const d = {
     version: 1,
     settings: {
       goal: 'recomposition',
@@ -96,13 +108,18 @@ function defaults() {
       notifications: false,
       weekStart: 1,
       targets: structuredClone(DEFAULT_TARGETS),
+      // fourchettes de reps (préférence : 8-12 max, 12 seulement en isolation)
+      repRange: { comp: [8, 10], iso: [10, 12] },
     },
     programs: defaultPrograms(),
     customExercises: [],
     sessions: [],
     measures: [],
     active: null,
+    mig080: true,
   };
+  applyRepRanges(d);
+  return d;
 }
 
 export function load() {
@@ -115,6 +132,8 @@ export function load() {
       s.programs ||= []; s.customExercises ||= []; s.sessions ||= []; s.measures ||= [];
       // v0.5.1 : plus d'échauffement automatique (demande d'Adil)
       if (!s.mig051) { s.settings.autoWarmup = false; s.mig051 = true; }
+      // v0.8.0 : fourchettes 8-10 (polyarticulaires) et 10-12 (isolation), demande d'Adil
+      if (!s.mig080) { applyRepRanges(s); s.mig080 = true; }
       return s;
     }
   } catch (e) { console.error(e); }

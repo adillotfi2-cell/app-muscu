@@ -20,6 +20,11 @@ export const MUSCLES = {
   mollets: 'Mollets',
 };
 
+// Polyarticulaire ou isolation (pour la fourchette de reps)
+const ISO_RE = /curl|extension|écarté|élévation|oiseau|pec deck|butterfly|fly|pull-?over|mollet|calf|kickback|shrug|face pull|crunch|relevé|sit-up|dragon|abduct|adduct|rotation|poignet|pinch|gripper|pronation \/|y-raise|bras tendus|lombaires|superman|hyperextension|clamshell|sissy|roue abdo|russian|bûcheron|pallof|tate press|jm press|svend|squeeze|inclinaisons|mountain/i;
+const COMP_RE = /développé|press|rowing|row\b|tirage|traction|pulldown|squat|soulevé|rack pull|fente|split|hip thrust|pont fessier|pompe|dips|presse|step-up|good morning|glute ham|swing|pull-through/i;
+export const repKind = e => !e ? 'comp' : e.mode === 'time' ? 'time' : ISO_RE.test(e.name) ? 'iso' : COMP_RE.test(e.name) ? 'comp' : (e.secondary?.length ? 'comp' : 'iso');
+
 export const EQUIPMENT = {
   B: 'Barre',
   H: 'Haltères',

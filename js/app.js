@@ -1,4 +1,4 @@
-import { load, persist, resetAll, uid, allExercises, findExercise, MUSCLES, MAX_PROGRAMS } from './store.js';
+import { load, persist, resetAll, uid, allExercises, findExercise, MUSCLES, MAX_PROGRAMS, applyRepRanges } from './store.js';
 import { EQUIPMENT, slug } from './exercises.js';
 import { bodyHTML, paintBodies, muscleAt } from './body.js';
 import { MEASURES, GENERAL_RULES, analyse, bfCategory, whtrCategory, isFull, monthlyDue } from './measures.js';
@@ -8,7 +8,7 @@ import { lineChart, radarChart } from './charts.js';
 import {
   SLOTS, CHECKIN, ciPct, fmtCi, slotOf, fmtKg, fmtDate, fmtTime, fmtDT, fmtDur, fmtRest, checkinScore, doneWork,
   finishedSessions, weekBounds, volume, muscleState, statusOf, nextProgram, recoveryWarnings,
-  lastPerf, recommend, isUni, equipOf, warmupRec, sessionStats, recapText, e1rm, CARDIO, cardioText, machineSetup, setupText, SETUP_LABEL, CABLE_ACC,
+  lastPerf, recommend, isUni, equipOf, warmupRec, sessionStats, recapText, e1rm, CARDIO, cardioText, defaultTarget, machineSetup, setupText, SETUP_LABEL, CABLE_ACC,
 } from './logic.js';
 
 let S = load();
@@ -1054,6 +1054,10 @@ function viewSettings() {
     <label class="chk"><input type="checkbox" data-f="st.autoWarmup" ${st.autoWarmup ? 'checked' : ''}> Ajouter une série d'échauffement à chaque exercice</label>
     <label class="chk"><input type="checkbox" data-f="st.wakeLock" ${st.wakeLock ? 'checked' : ''}> Garder l'écran allumé pendant la séance</label>
   </div>
+  <div class="card"><b>Fourchettes de répétitions</b>
+    <p class="muted small">Utilisées pour les nouveaux exercices et par le bouton ci-dessous. Selon les études, de 6 à 30 reps on gagne autant de muscle si la série finit près de l'échec (1 à 3 reps en réserve) : choisis la fourchette que tu préfères.</p>
+    ${[['comp', 'Polyarticulaires (développés, rowings, squats…)'], ['iso', 'Isolation (curls, élévations, extensions…)']].map(([k, n]) => `<div class="tg"><span>${n}</span><input inputmode="numeric" data-f="rr.${k}_0" value="${(st.repRange || {})[k]?.[0] ?? ''}"><input inputmode="numeric" data-f="rr.${k}_1" value="${(st.repRange || {})[k]?.[1] ?? ''}"></div>`).join('')}
+    <button class="btn sm ghost" data-a="applyRR">Appliquer à tous mes programmes</button></div>
   <div class="card"><b>Notification de fin de repos</b><p class="muted small">État : ${notifState}. Elle s'affiche quand l'app est ouverte. Écran verrouillé, iOS met l'app en pause : la notification n'arrive qu'en rouvrant l'app (un petit serveur sera nécessaire pour ça).</p>
     <div class="row"><button class="btn sm" data-a="notifOn">Activer</button><button class="btn sm ghost" data-a="notifTest">Tester</button>${st.notifications ? '<button class="btn sm ghost" data-a="notifOff">Couper</button>' : ''}</div></div>
   <div class="card"><b>Cibles de volume (séries / semaine)</b>
@@ -1262,6 +1266,11 @@ const actions = {
   exUni(el) { const ex = S.active.exercises[+el.dataset.ei]; ex.uni = !isUni(S, ex); save(); render(); },
   exSuper(el) { closePicker(); const ex = S.active.exercises[+el.dataset.ei]; ex.superset = !ex.superset; save(); render(); },
   jump(el) { const ex = S.active.exercises[+el.dataset.ei]; if (!exIsOpen(ex, +el.dataset.ei)) { ui.exTog.set(ex, true); render(); } setTimeout(() => document.getElementById('ex' + el.dataset.ei)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30); },
+  async applyRR() {
+    const r = S.settings.repRange;
+    if (!await ask({ title: 'Appliquer les fourchettes ?', text: `Polyarticulaires ${r.comp[0]}-${r.comp[1]} reps, isolation ${r.iso[0]}-${r.iso[1]} reps, dans tous tes programmes (les séries lourdes à 8 reps ou moins sont gardées).`, ok: 'Appliquer', icon: '🎯' })) return;
+    applyRepRanges(S); save(); toast('Fourchettes appliquées'); render();
+  },
   setOpen(el) {
     const ex = S.active.exercises[+el.dataset.ei], si = +el.dataset.si;
     ui.setTog.set(ex, ui.setTog.get(ex) === si ? -1 : si); render();
@@ -1278,7 +1287,7 @@ const actions = {
       else {
         const rest = ex.sets.filter(x => !x.done);
         ex.sets = ex.sets.filter(x => x.done);
-        S.active.exercises.splice(ei + 1, 0, { exId: id, ...lastSetup({ exId: id }), pnote: '', optional: false, note: '', sets: rest.length ? rest : [makeSet('work', { repsMin: 8, repsMax: 12, rest: 105, rpe: 8, note: '' })] });
+        S.active.exercises.splice(ei + 1, 0, { exId: id, ...lastSetup({ exId: id }), pnote: '', optional: false, note: '', sets: rest.length ? rest : [makeSet('work', defaultTarget(S, id))] });
       }
       save(); render();
     });
@@ -1293,7 +1302,7 @@ const actions = {
   addSet(el) {
     const ex = S.active.exercises[+el.dataset.ei];
     const lastW = [...ex.sets].reverse().find(x => x.type !== 'warmup');
-    ex.sets.push(makeSet('work', lastW ? { ...lastW.target, rest: lastW.rest === '' ? lastW.target.rest : +lastW.rest } : { repsMin: 8, repsMax: 12, rest: 105, rpe: 8, note: '' }));
+    ex.sets.push(makeSet('work', lastW ? { ...lastW.target, rest: lastW.rest === '' ? lastW.target.rest : +lastW.rest } : defaultTarget(S, ex.exId)));
     save(); render();
   },
   addWarm(el) {
@@ -1356,7 +1365,7 @@ const actions = {
   async exDel(el) { closePicker(); if (await ask('Retirer cet exercice de la séance ?')) { S.active.exercises.splice(+el.dataset.ei, 1); save(); render(); } },
   addSessionEx() {
     openPicker(id => {
-      S.active.exercises.push(sessionExercise({ exId: id, note: '', sets: [1, 2, 3].map(() => ({ repsMin: 8, repsMax: 12, rest: 105, rpe: 8, note: '' })) }));
+      S.active.exercises.push(sessionExercise({ exId: id, note: '', sets: [1, 2, 3].map(() => defaultTarget(S, id)) }));
       save(); render();
       setTimeout(() => document.getElementById('ex' + (S.active.exercises.length - 1))?.scrollIntoView({ behavior: 'smooth' }), 50);
     });
@@ -1409,10 +1418,10 @@ const actions = {
   async peDel(el) { if (await ask('Retirer cet exercice ?')) { prog(el.dataset.pid).exercises.splice(+el.dataset.ei, 1); save(); render(); } },
   peAdd(el) {
     const p = prog(el.dataset.pid);
-    openPicker(id => { p.exercises.push({ exId: id, note: '', optional: false, sets: [1, 2, 3].map(() => ({ repsMin: 8, repsMax: 12, rest: 105, rpe: 8, note: '' })) }); save(); render(); });
+    openPicker(id => { p.exercises.push({ exId: id, note: '', optional: false, sets: [1, 2, 3].map(() => defaultTarget(S, id)) }); save(); render(); });
   },
   peSwap(el) { const pe = prog(el.dataset.pid).exercises[+el.dataset.ei]; openPicker(id => { pe.exId = id; save(); render(); }); },
-  psAdd(el) { const pe = prog(el.dataset.pid).exercises[+el.dataset.ei]; pe.sets.push({ ...(pe.sets[pe.sets.length - 1] || { repsMin: 8, repsMax: 12, rest: 105, rpe: 8 }), note: '' }); save(); render(); },
+  psAdd(el) { const pe = prog(el.dataset.pid).exercises[+el.dataset.ei]; pe.sets.push({ ...(pe.sets[pe.sets.length - 1] || defaultTarget(S, pe.exId)), note: '' }); save(); render(); },
   psDel(el) { const pe = prog(el.dataset.pid).exercises[+el.dataset.ei]; pe.sets.splice(+el.dataset.si, 1); save(); render(); },
   psCopy(el) { const pe = prog(el.dataset.pid).exercises[+el.dataset.ei]; const f = pe.sets[0]; if (f) pe.sets = pe.sets.map(() => ({ ...f })); save(); render(); },
 
@@ -1681,6 +1690,8 @@ function onField(e) {
     case 'pe': prog(el.dataset.pid).exercises[+el.dataset.ei][key] = val; break;
     case 'ps': { const s = prog(el.dataset.pid).exercises[+el.dataset.ei].sets[+el.dataset.si]; s[key] = key === 'note' ? val : (num(val) === '' ? s[key] : num(val)); break; }
     case 'st': S.settings[key] = ['step', 'secondaryWeight', 'weekStart', 'kgButtonStep', 'height'].includes(key) ? (num(val) || (key === 'step' ? 0.25 : 0)) : val; if (!live) { save(); render(); } break;
+    case 'rr': if (live) return; { const v = num(val); const [k, i] = key.split('_'); S.settings.repRange ||= { comp: [8, 10], iso: [10, 12] };
+      if (v !== '' && v >= 1 && v <= 30) S.settings.repRange[k][+i] = v; const r = S.settings.repRange[k]; if (r[0] > r[1]) r.reverse(); } break;
     case 'tg': S.settings.targets[el.dataset.m][+key] = num(val) === '' ? 0 : num(val); break;
     case 'lib': if (key === 'q') ui.libQ = val; else if (key === 'muscle') ui.libMuscle = val; else ui.libEquip = val; renderLibList(); return;
     case 'pick': if (key === 'q') ui.pickQ = val; else ui.pickMuscle = val; renderPickList(); return;
