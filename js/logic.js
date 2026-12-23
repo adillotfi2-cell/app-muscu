@@ -172,7 +172,8 @@ export function recommend(S, exId, idx, target, session, inc = 1, equip) {
     why = 'Proche de l\'échec la dernière fois → même charge, mêmes reps.';
   } else {
     reps = Math.min(hi, refReps + inc); repsTxt = `${reps}`;
-    why = `Même charge, +${inc} ${unit} (dernière fois ${fmtKg(refKg)} × ${refReps}${refRpe != null ? ' @' + fmtKg(refRpe) : ''}).`;
+    why = reps > refReps ? `Même charge, +${reps - refReps} ${unit}${reps - refReps > 1 ? 's' : ''} par rapport à la dernière fois.`
+      : `Même charge et ${reps} ${unit}s : tiens le haut de fourchette sur toutes les séries, ensuite la charge montera.`;
   }
   if (low) why += ' Forme basse aujourd\'hui : reste prudent.';
   return { kg: refKg > 0 ? kg : (refKg === 0 ? 0 : null), reps, repsTxt, why, ref };

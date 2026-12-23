@@ -595,3 +595,31 @@ main.reorder .card.ex.lift { transition: none; position: relative; z-index: 5; b
 .setmini .sm-n { width: 22px; text-align: center; font-weight: 800; color: var(--mut); }
 .setnext { display: block; width: 100%; margin-top: 4px; padding: 10px 12px; border-radius: 12px; font: inherit; font-size: 14px; font-weight: 600; text-align: left;
   color: var(--txt); background: rgba(255,255,255,.03); border: 1px dashed var(--line); }
+
+/* ---- Objectif de la série ---- */
+.goal { position: relative; margin: 8px 0 4px 28px; padding: 12px 14px 12px; border-radius: 18px; overflow: hidden;
+  background: radial-gradient(120% 120% at 100% 0%, rgba(255,122,48,.22), transparent 55%), linear-gradient(160deg, #22252f, #191b22);
+  border: 1px solid rgba(255,150,70,.28); box-shadow: inset 0 1px 0 rgba(255,255,255,.05); }
+.goal.down { border-color: rgba(120,170,255,.3); background: radial-gradient(120% 120% at 100% 0%, rgba(90,169,255,.18), transparent 55%), linear-gradient(160deg, #22252f, #191b22); }
+.goal.warm, .goal.new { border-color: rgba(233,194,122,.32); background: radial-gradient(120% 120% at 100% 0%, rgba(233,194,122,.16), transparent 55%), linear-gradient(160deg, #22252f, #191b22); }
+.g-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.g-k { font-size: 10.5px; font-weight: 800; letter-spacing: 1.8px; color: var(--gold); }
+.g-b { font-size: 12px; font-weight: 800; padding: 3px 9px; border-radius: 99px; background: rgba(255,255,255,.07); color: var(--txt); white-space: nowrap; }
+.goal.up .g-b { background: rgba(62,207,145,.16); color: #7ef0b5; }
+.goal.down .g-b { background: rgba(90,169,255,.16); color: #9cc8ff; }
+.goal.eq .g-b { background: rgba(255,255,255,.08); color: var(--mut); }
+.goal.new .g-b, .goal.warm .g-b { background: rgba(233,194,122,.16); color: var(--gold); }
+.g-main { display: flex; align-items: baseline; gap: 4px; margin: 4px 0 2px; font-family: 'Anton', Impact, sans-serif; line-height: 1; }
+.g-main b { font-size: 44px; font-weight: 400; letter-spacing: .5px; color: #fff; }
+.g-main small { font-family: 'Inter', sans-serif; font-size: 14px; font-weight: 700; color: var(--mut); margin-right: 4px; }
+.g-main i { font-style: normal; font-size: 26px; color: var(--acc2); margin: 0 6px 0 2px; }
+.g-main em { font-family: 'Inter', sans-serif; font-style: normal; font-size: 13px; color: var(--gold); margin-left: 8px; }
+.g-why { font-size: 13px; line-height: 1.4; color: #c9ccd4; }
+.g-last { font-size: 12px; color: var(--mut); margin-top: 4px; }
+.g-last b { color: var(--txt); font-weight: 700; }
+.g-go { display: block; width: 100%; margin-top: 10px; padding: 11px; border: 0; border-radius: 13px; font: inherit; font-weight: 800; font-size: 15px; letter-spacing: .3px;
+  color: #fff; background: var(--grad); box-shadow: 0 6px 18px rgba(255,77,46,.28); }
+.g-go:active { transform: scale(.98); }
+.goal.applied .g-go { background: rgba(62,207,145,.15); color: #7ef0b5; box-shadow: none; }
+.g-main i { font-family: 'Inter', sans-serif; font-weight: 700; font-size: 24px; }
+.g-last { line-height: 1.5; }
