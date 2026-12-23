@@ -587,3 +587,11 @@ details.mhist { border-bottom: 1px solid var(--line); padding: 4px 0; } details.
 main.reorder .card.ex .exbody { display: none; }
 main.reorder .card.ex { transition: transform .18s ease; }
 main.reorder .card.ex.lift { transition: none; position: relative; z-index: 5; box-shadow: 0 18px 50px rgba(0,0,0,.6), 0 0 0 2px var(--acc); transform-origin: center; }
+
+/* ---- Une seule série ouverte ---- */
+.setmini { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 6px; font: inherit; font-size: 15px; text-align: left; color: #7ef0b5;
+  background: transparent; border: 0; border-top: 1px solid var(--line); }
+.setmini > span:nth-child(2) { flex: 1; }
+.setmini .sm-n { width: 22px; text-align: center; font-weight: 800; color: var(--mut); }
+.setnext { display: block; width: 100%; margin-top: 4px; padding: 10px 12px; border-radius: 12px; font: inherit; font-size: 14px; font-weight: 600; text-align: left;
+  color: var(--txt); background: rgba(255,255,255,.03); border: 1px dashed var(--line); }

@@ -272,6 +272,12 @@ function exerciseCard(ex, ei) {
   let wn = 0;
   const uni = isUni(S, ex);
   const open = exIsOpen(ex, ei);
+  // une seule série ouverte : celle en cours (les faites et les suivantes sont résumées)
+  const curSet = ex.sets.findIndex(x => !x.done);
+  ui.setCur ||= new WeakMap(); ui.setTog ||= new WeakMap();
+  if (ui.setCur.get(ex) !== curSet) { ui.setCur.set(ex, curSet); ui.setTog.delete(ex); }
+  const openSet = ui.setTog.get(ex) ?? curSet;
+  const firstHidden = ex.sets.findIndex((x, i) => !x.done && i !== openSet);
   const works = ex.sets.filter(x => x.type !== 'warmup'), wd = works.filter(x => x.done);
   const t0 = works[0]?.target;
   const fold = wd.length ? `✔ ${wd.length}/${works.length} · ${wd.map(x => `${fmtKg(x.kg)}×${x.reps}`).join(', ')}` : `${works.length} série${works.length > 1 ? 's' : ''}${t0 && t0.repsMin != null ? ` · ${t0.repsMin}-${t0.repsMax} ${e.mode === 'time' ? 's' : 'reps'}` : ''}`;
@@ -296,6 +302,14 @@ function exerciseCard(ex, ei) {
         const prev = !isW && lp ? lp.sets[wn - 1] : null;
         const tgt = isW ? 'Échauffement' : s.kind === 'drop' ? 'Dégressive' : s.kind === 'rp' ? 'Rest-pause' : `${s.target.repsMin}-${s.target.repsMax} ${e.mode === 'time' ? 's' : 'reps'} · RPE ${fmtKg(s.target.rpe)}`;
         const timed = e.mode === 'time';
+        if (si !== openSet) {
+          if (!s.done) { // séries à venir : cachées, résumées en une ligne après la série ouverte
+            if (si !== firstHidden) return '';
+            const left = ex.sets.filter((x, i) => !x.done && i !== openSet).length;
+            return `<button class="setnext" data-a="setOpen" data-ei="${ei}" data-si="${si}">＋ ${left} série${left > 1 ? 's' : ''} à suivre <span class="muted">· ${tgt}</span></button>`;
+          }
+          return `<div class="swp"><i class="swl">🗑 Supprimer</i><i class="swr">Supprimer 🗑</i><button class="setmini" data-a="setOpen" data-ei="${ei}" data-si="${si}" data-swipe="setSwipeDel" data-label="${label}"><span class="sm-n">${label}</span><span>✔ ${s.lr ? 'D ' : ''}${fmtKg(s.kg)} kg × ${s.reps}${timed ? ' s' : ''}${s.lr ? ` · G ${fmtKg(s.Lkg)} × ${s.Lreps}` : ''}${s.rpe !== '' && s.rpe != null ? ` <span class="muted">@${fmtKg(s.rpe)}</span>` : ''}${s.pr ? ' 🏆' : ''}</span><span class="muted">✎</span></button></div>`;
+        }
         return `<div class="swp"><i class="swl">🗑 Supprimer</i><i class="swr">Supprimer 🗑</i><div class="set2 ${s.done ? 'done' : ''} ${s.type} ${s.kind && s.kind !== 'normal' ? 'k-' + s.kind : ''}" data-swipe="setSwipeDel" data-ei="${ei}" data-si="${si}" data-label="${label}">
           <div class="srow">
             <button class="n" ${isW ? '' : `data-a="setKind" data-ei="${ei}" data-si="${si}"`}>${label}${s.kind && s.kind !== 'normal' ? `<i>${KINDS[s.kind]}</i>` : uni && s.lr ? '<i>D</i>' : ''}</button>
@@ -1226,6 +1240,10 @@ const actions = {
   exUni(el) { const ex = S.active.exercises[+el.dataset.ei]; ex.uni = !isUni(S, ex); save(); render(); },
   exSuper(el) { closePicker(); const ex = S.active.exercises[+el.dataset.ei]; ex.superset = !ex.superset; save(); render(); },
   jump(el) { const ex = S.active.exercises[+el.dataset.ei]; if (!exIsOpen(ex, +el.dataset.ei)) { ui.exTog.set(ex, true); render(); } setTimeout(() => document.getElementById('ex' + el.dataset.ei)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30); },
+  setOpen(el) {
+    const ex = S.active.exercises[+el.dataset.ei], si = +el.dataset.si;
+    ui.setTog.set(ex, ui.setTog.get(ex) === si ? -1 : si); render();
+  },
   exToggle(el) {
     if (exDrag.justDropped) return;
     const ei = +el.dataset.ei, ex = S.active.exercises[ei];
