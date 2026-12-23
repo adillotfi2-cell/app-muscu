@@ -246,6 +246,10 @@ function viewSession() {
   const A = S.active;
   if (!A) return `<div class="card">Aucune séance en cours. <a href="#/">Accueil</a></div>`;
   const st = sessionStats(S, A);
+  // quand l'exercice en cours change (le précédent est fini), on oublie les dépliages manuels et on va au suivant
+  const cur = curExIndex(A);
+  if (ui.curSid !== A.id || !ui.exTog) { ui.curSid = A.id; ui.curEx = cur; ui.exTog = new WeakMap(); }
+  else if (ui.curEx !== cur) { ui.curEx = cur; ui.exTog = new WeakMap(); if (cur >= 0) setTimeout(() => document.getElementById('ex' + cur)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 350); }
   return `
   <header class="top"><h1>${esc(A.programName.split(' — ')[0])}</h1><span class="muted small">${fmtDT(A.start)} · ${SLOTS[A.slot]}</span></header>
   ${A.backfill ? `<div class="warn">📅 Saisie d'une séance passée : ${fmtDate(A.start)}, ${fmtTime(A.start)}–${fmtTime(A.backfill.end)}. Pas de minuteur.</div>` : ''}
@@ -267,11 +271,18 @@ function exerciseCard(ex, ei) {
   const total = S.active.exercises.length;
   let wn = 0;
   const uni = isUni(S, ex);
-  return `<div class="card ex ${allDone ? 'complete' : ''}" id="ex${ei}">
-    <div class="muted small exn">EXERCICE ${ei + 1}/${total}</div>
-    <div class="row sb"><div><b>${esc(e.name)}</b> ${ex.optional ? '<span class="tag">facultatif</span>' : ''}
-      <div class="muted small">${muscleNames(e.primary)}${e.secondary.length ? ' · <i>' + muscleNames(e.secondary) + '</i>' : ''}</div></div>
-      <button class="optbtn" data-a="exMenu" data-ei="${ei}">${ex.superset ? '⛓ ' : ''}Options ⋯</button></div>
+  const open = exIsOpen(ex, ei);
+  const works = ex.sets.filter(x => x.type !== 'warmup'), wd = works.filter(x => x.done);
+  const t0 = works[0]?.target;
+  const fold = wd.length ? `✔ ${wd.length}/${works.length} · ${wd.map(x => `${fmtKg(x.kg)}×${x.reps}`).join(', ')}` : `${works.length} série${works.length > 1 ? 's' : ''}${t0 && t0.repsMin != null ? ` · ${t0.repsMin}-${t0.repsMax} ${e.mode === 'time' ? 's' : 'reps'}` : ''}`;
+  return `<div class="card ex ${allDone ? 'complete' : ''} ${open ? 'open' : 'closed'}" id="ex${ei}" data-ei="${ei}">
+    <div class="exhead" data-a="exToggle" data-ei="${ei}">
+    <div class="muted small exn">EXERCICE ${ei + 1}/${total}${allDone ? ' · TERMINÉ' : ''}</div>
+    <div class="row sb"><div class="exttl"><b>${esc(e.name)}</b> ${ex.optional ? '<span class="tag">facultatif</span>' : ''}
+      <div class="muted small">${open ? `${muscleNames(e.primary)}${e.secondary.length ? ' · <i>' + muscleNames(e.secondary) + '</i>' : ''}` : esc(fold)}</div></div>
+      ${open ? `<button class="optbtn" data-a="exMenu" data-ei="${ei}">${ex.superset ? '⛓ ' : ''}Options ⋯</button>` : `<span class="exchev">${ex.superset ? '⛓ ' : ''}▾</span>`}</div>
+    </div>
+    <div class="exbody">
     <button class="unitog ${uni ? 'on' : ''}" data-a="exUni" data-ei="${ei}"><span class="sw"><i></i></span><span><b>${uni ? 'Unilatéral' : 'Bilatéral'}</b><small>${uni ? 'un côté puis l\'autre · charge et reps par côté' : 'les deux côtés en même temps'}</small></span></button>
     <div class="eqrow"><span>Matériel</span>${[...new Set(['H', 'P', 'M', 'B', eq])].map(k => `<button class="eqc ${k === eq ? 'on' : ''}" data-a="exEquip" data-ei="${ei}" data-v="${k}">${EQ_ICON[k] || ''} ${EQUIPMENT[k]}</button>`).join('')}<button class="eqc more" data-a="exEquipMore" data-ei="${ei}">…</button></div>
     ${machineSetup(S, ex) ? `<button class="setupbtn ${setupText(S, ex) ? 'on' : ''}" data-a="exSetup" data-ei="${ei}"><span>${equipOf(S, ex) === 'P' ? '🔧' : '🪑'}</span><span>${setupText(S, ex) ? `<b>Réglage</b> ${esc(setupText(S, ex))}` : (equipOf(S, ex) === 'P' ? 'Noter le réglage de la poulie (hauteur, accessoire)' : 'Noter le réglage de la machine')}</span><i>✎</i></button>` : ''}
@@ -315,7 +326,18 @@ function exerciseCard(ex, ei) {
     </div>
     <div class="row"><button class="btn sm ghost" data-a="addSet" data-ei="${ei}">+ Série</button><button class="btn sm ghost" data-a="delSet" data-ei="${ei}">− Série</button></div>
     <textarea class="small" data-f="ex.note" data-ei="${ei}" placeholder="Note exercice">${esc(ex.note)}</textarea>
+    </div>
   </div>`;
+}
+
+// Exercice en cours déplié, les autres repliés (un toucher sur l'en-tête déplie / replie)
+const curExIndex = A => A.exercises.findIndex(ex => ex.sets.some(x => !x.done));
+function exIsOpen(ex, ei) {
+  const A = S.active, cur = curExIndex(A);
+  const t = ui.exTog?.get(ex);
+  if (t != null) return t;
+  // l'exercice en cours, plus son partenaire de superset
+  return ei === cur || (cur >= 0 && ((A.exercises[cur].superset && ei === cur + 1) || (A.exercises[cur - 1]?.superset && ei === cur - 1)));
 }
 
 // Bande des exercices en haut de la séance
@@ -1203,7 +1225,12 @@ const actions = {
   },
   exUni(el) { const ex = S.active.exercises[+el.dataset.ei]; ex.uni = !isUni(S, ex); save(); render(); },
   exSuper(el) { closePicker(); const ex = S.active.exercises[+el.dataset.ei]; ex.superset = !ex.superset; save(); render(); },
-  jump(el) { document.getElementById('ex' + el.dataset.ei)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
+  jump(el) { const ex = S.active.exercises[+el.dataset.ei]; if (!exIsOpen(ex, +el.dataset.ei)) { ui.exTog.set(ex, true); render(); } setTimeout(() => document.getElementById('ex' + el.dataset.ei)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30); },
+  exToggle(el) {
+    if (exDrag.justDropped) return;
+    const ei = +el.dataset.ei, ex = S.active.exercises[ei];
+    ui.exTog.set(ex, !exIsOpen(ex, ei)); render();
+  },
   exSwap(el) { closePicker();
     const ei = +el.dataset.ei, ex = S.active.exercises[ei];
     openPicker(id => {
@@ -1526,6 +1553,49 @@ async function swEnd() {
   if (r === false) back();
 }
 document.addEventListener('touchend', swEnd); document.addEventListener('touchcancel', swEnd);
+
+// ------------------------------------------------------------------ Appui long sur un exercice = le monter ou le descendre
+const exDrag = { t: null, on: false };
+document.addEventListener('touchstart', e => {
+  const head = e.target.closest('.card.ex .exhead'); if (!head || !S.active || e.touches.length > 1 || e.target.closest('.optbtn')) return;
+  const card = head.closest('.card.ex'), y0 = e.touches[0].clientY;
+  exDrag.y = y0; exDrag.card = card; exDrag.from = +card.dataset.ei; exDrag.moved = false;
+  clearTimeout(exDrag.t);
+  exDrag.t = setTimeout(() => {
+    // on replie tout pour déplacer facilement, puis on place la carte sous le doigt
+    const list = [...document.querySelectorAll('.card.ex')];
+    main.classList.add('reorder'); card.classList.add('lift');
+    const r = card.getBoundingClientRect();
+    exDrag.off = exDrag.y - (r.top + r.height / 2);
+    exDrag.rects = list.map(c => c.getBoundingClientRect());
+    exDrag.list = list; exDrag.h = r.height + 12; exDrag.on = true; exDrag.to = exDrag.from;
+    card.style.transform = `translateY(${exDrag.off}px)`;
+    toast('Glisse pour déplacer l\'exercice');
+  }, 450);
+}, { passive: true });
+document.addEventListener('touchmove', e => {
+  if (!exDrag.on) { if (exDrag.t && Math.abs(e.touches[0].clientY - exDrag.y) > 8) { clearTimeout(exDrag.t); exDrag.t = null; } return; }
+  e.preventDefault();
+  const y = e.touches[0].clientY, dy = y - exDrag.y + exDrag.off;
+  exDrag.card.style.transform = `translateY(${dy}px)`;
+  let to = exDrag.from;
+  exDrag.rects.forEach((r, i) => { if (i === exDrag.from) return; const mid = r.top + r.height / 2; if (i > exDrag.from && y > mid) to = Math.max(to, i); if (i < exDrag.from && y < mid) to = Math.min(to, i); });
+  exDrag.to = to;
+  exDrag.list.forEach((c, i) => { if (i === exDrag.from) return; const sh = i > exDrag.from && i <= to ? -exDrag.h : i < exDrag.from && i >= to ? exDrag.h : 0; c.style.transform = sh ? `translateY(${sh}px)` : ''; });
+  if (y < 90) window.scrollBy(0, -12); else if (y > innerHeight - 140) window.scrollBy(0, 12);
+}, { passive: false });
+function exDragEnd() {
+  clearTimeout(exDrag.t); exDrag.t = null;
+  if (!exDrag.on) return;
+  exDrag.on = false; main.classList.remove('reorder');
+  exDrag.list.forEach(c => { c.style.transform = ''; c.classList.remove('lift'); });
+  exDrag.justDropped = true; setTimeout(() => { exDrag.justDropped = false; }, 400);
+  const { from, to } = exDrag;
+  if (to !== from) { const a = S.active.exercises; const [m] = a.splice(from, 1); a.splice(to, 0, m); save(); toast(`Exercice déplacé en position ${to + 1}`); }
+  render();
+}
+document.addEventListener('touchend', exDragEnd); document.addEventListener('touchcancel', exDragEnd);
+document.addEventListener('contextmenu', e => { if (e.target.closest('.card.ex .exhead')) e.preventDefault(); });
 
 // ------------------------------------------------------------------ Jauges du check-in (toucher ou glisser)
 let ciDrag = null;

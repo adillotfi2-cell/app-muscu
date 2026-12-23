@@ -573,3 +573,17 @@ details.mhist { border-bottom: 1px solid var(--line); padding: 4px 0; } details.
 .cichip span { font-size: 19px; }
 .cichip.on { color: #fff; border-color: transparent; background: var(--grad); box-shadow: 0 4px 14px rgba(255,77,46,.3); }
 .cichip:active { transform: scale(.96); }
+
+/* ---- Exercices repliés / dépliés ---- */
+.card.ex .exhead { cursor: pointer; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.card.ex.closed .exbody { display: none; }
+.card.ex.closed { padding-top: 12px; padding-bottom: 12px; }
+.card.ex.closed .exttl > b { font-size: 16px; }
+.card.ex.closed.complete { opacity: .72; }
+.card.ex.closed.complete .exttl .muted { color: #7ef0b5; }
+.exchev { color: var(--mut); font-size: 18px; padding-left: 8px; flex: 0 0 auto; }
+.exttl { min-width: 0; flex: 1; }
+/* déplacement à l'appui long */
+main.reorder .card.ex .exbody { display: none; }
+main.reorder .card.ex { transition: transform .18s ease; }
+main.reorder .card.ex.lift { transition: none; position: relative; z-index: 5; box-shadow: 0 18px 50px rgba(0,0,0,.6), 0 0 0 2px var(--acc); transform-origin: center; }
