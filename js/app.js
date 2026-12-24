@@ -98,7 +98,7 @@ function chosenRestCard(rd) {
   const before = rd.streak;
   return `<div class="card restcard chosen">
     <div class="rc-ico">🛌</div>
-    <div class="kicker">AUJOURD'HUI · CHOISI PAR TOI</div>
+    <div class="kicker">Aujourd'hui, choisi par toi</div>
     <h2 class="display sm">Jour de repos</h2>
     <p class="rc-sub">${before >= 4 ? `Bien vu : ${before} jours d'affilée avant aujourd'hui, ton corps en avait besoin.` : 'Récupérer fait partie du programme.'} Le muscle se construit pendant la récupération.</p>
     <div class="rc-next"><span>Prochaine séance</span><b>${esc(rd.next.name)}</b><small>Demain. La rotation ne bouge pas.</small></div>
@@ -114,7 +114,7 @@ function chosenRestCard(rd) {
 function restCard(rd) {
   return `<div class="card restcard">
     <div class="rc-ico">🛌</div>
-    <div class="kicker">AUJOURD'HUI</div>
+    <div class="kicker">Aujourd'hui</div>
     <h2 class="display sm">Jour de repos</h2>
     <p class="rc-sub">Le muscle se construit pendant la récupération, pas pendant la séance.</p>
     <div class="rc-why">${rd.reasons.map(r => `<div>• ${esc(r)}</div>`).join('')}</div>
@@ -190,7 +190,7 @@ function viewHome() {
 
   <section class="dayhero"><div class="day-art"></div>
     <div class="day-txt"><div class="day-big">${sc.done}<small>/${sc.total}</small></div>
-    <p class="day-lb">${sc.done === sc.total && sc.total ? 'Journée complète. Le marbre se sculpte comme ça.' : left === 1 ? 'Plus qu\'un objectif pour boucler ta journée.' : `objectifs du jour accomplis · ${left} restants`}</p>
+    <p class="day-lb">${sc.done === sc.total && sc.total ? 'Journée complète. Le marbre se sculpte comme ça.' : left === 1 ? 'Plus qu\'un objectif pour boucler ta journée.' : `objectifs accomplis<br>${left} restant${left > 1 ? 's' : ''} aujourd'hui`}</p>
     <div class="day-gl"><b style="width:${Math.round(sc.p * 100)}%"></b></div></div>
   </section>
   ${weekRings()}
@@ -597,7 +597,7 @@ function viewPrograms() {
     <div class="row sb"><a href="#/program/${p.id}" class="grow"><b>${esc(p.name)}</b>
       <div class="muted small">${p.exercises.length} exercices · ${p.exercises.filter(e => !e.optional).reduce((a, e) => a + e.sets.length, 0)} séries${p.rotation ? ' · rotation' : ''}</div></a>
       <div class="tools"><button data-a="progUp" data-i="${i}">↑</button><button data-a="progDown" data-i="${i}">↓</button></div></div>
-    <div class="row"><a class="btn sm" href="#/checkin/${p.id}">Lancer</a><a class="btn sm ghost" href="#/program/${p.id}">Modifier</a>
+    <div class="pacts"><a class="btn sm" href="#/checkin/${p.id}">Lancer</a><a class="btn sm ghost" href="#/program/${p.id}">Modifier</a>
       ${S.programs.length < MAX_PROGRAMS ? `<button class="btn sm ghost" data-a="progDup" data-i="${i}">Dupliquer</button>` : ''}
       <button class="btn sm ghost danger" data-a="progDel" data-i="${i}">Supprimer</button></div>
   </div>`).join('')}
@@ -657,7 +657,7 @@ function viewBody() {
   const st = muscleState(S, vol);
   const sel = ui.selMuscle;
   return `<header class="top"><h1>Corps</h1></header>
-  <div class="seg wide">${[['cycle', 'Ce cycle'], ['lastcycle', 'Cycle préc.'], ['week', 'Semaine'], ['7d', '7 jours']].map(([k, n]) => `<button class="${ui.bodyRange === k ? 'on' : ''}" data-a="bodyRange" data-v="${k}">${n}</button>`).join('')}</div>
+  <div class="seg wide">${[['cycle', 'Ce cycle'], ['lastcycle', 'Précédent'], ['week', 'Semaine'], ['7d', '7 jours']].map(([k, n]) => `<button class="${ui.bodyRange === k ? 'on' : ''}" data-a="bodyRange" data-v="${k}">${n}</button>`).join('')}</div>
   <div class="card bodycard">${bodyHTML(st, sel)}
     <div class="legend"><span>0</span><div class="grad"></div><span>cible</span><span class="over-dot"></span><span>trop</span></div>
   </div>
@@ -759,7 +759,7 @@ function viewSessionDetail(id) {
 // ------------------------------------------------------------------ Cardio après la séance
 function cardioCard(s) {
   const list = s.cardio || [];
-  return `<div class="card cdcard"><div class="row sb"><div class="kicker">CARDIO</div>${list.length ? `<button class="btn sm ghost" data-a="cdOpen" data-id="${s.id}">+ Ajouter</button>` : ''}</div>
+  return `<div class="card cdcard"><div class="row sb"><div class="kicker">Cardio</div>${list.length ? `<button class="btn sm ghost" data-a="cdOpen" data-id="${s.id}">+ Ajouter</button>` : ''}</div>
     ${list.map((c, i) => { const m = CARDIO[c.machine]; return `<button class="cdrow" data-a="cdEdit" data-id="${s.id}" data-i="${i}"><span class="cdi">${m.icon}</span><span><b>${m.name}</b><span class="muted small">${esc(cardioText(c).split(' : ')[1] || '')}</span></span><span class="muted">›</span></button>`; }).join('')}
     ${list.length ? '' : s.cardioAnswer === 'oui'
       ? `<p class="small">Cardio prévu : note tes réglages quand tu as fini.</p><button class="btn" data-a="cdOpen" data-id="${s.id}">Noter mon cardio</button>`
@@ -849,7 +849,7 @@ function weightCard() {
   const trend = a7 != null && p7 != null ? a7 - p7 : null;
   const pts = ws.filter(m => Date.now() - new Date(m.date) < 30 * 864e5).map(m => ({ x: m.date, y: +m.weight }));
   return `<div class="card wcard">
-    <div class="row sb"><div class="kicker">POIDS DU JOUR</div><a href="#/weight" class="small">Courbe →</a></div>
+    <div class="row sb"><div class="kicker">Poids du jour</div><a href="#/weight" class="small">Courbe →</a></div>
     <div class="wrow">
       <div class="stepper w"><button data-a="wStep" data-d="-0.1">−</button><input id="wday" inputmode="decimal" value="${today ? fmtKg(today.weight) : ''}" placeholder="${ws[0] ? fmtKg(ws[0].weight) : 'kg'}"><button data-a="wStep" data-d="0.1">+</button><span class="u">kg</span></div>
       <button class="btn ${today ? 'ghost' : ''}" data-a="wSave">${today ? 'Modifier' : 'Enregistrer'}</button>
@@ -875,7 +875,7 @@ function viewWeight() {
   const dDay = d => new Date(d).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
   return `<header class="top"><a class="back" data-a="back">‹</a><h1>Poids</h1></header>
   <div class="card wbig">
-    <div class="kicker">DERNIÈRE PESÉE · ${last ? dDay(last.date) : '–'}</div>
+    <div class="kicker">Dernière pesée, ${last ? dDay(last.date) : '–'}</div>
     <div class="bfbig">${last ? fmtKg(last.weight) : '–'}<span>kg</span> ${last && prev ? sg(+last.weight - +prev.weight) : ''}</div>
     ${last && prev ? `<div class="muted small">par rapport au ${dDay(prev.date)} (${fmtKg(prev.weight)} kg)</div>` : ''}
     <div class="stats4">
@@ -914,7 +914,7 @@ function viewMeasures() {
     : all.filter(m => +m[metric] > 0).map(m => ({ x: m.date, y: +m[metric] }));
   return `<header class="top"><a class="back" data-a="back">‹</a><h1>Mensurations</h1></header>
   ${A ? `<div class="card bfcard">
-    <div class="kicker">MASSE GRASSE ESTIMÉE · ${new Date(cur.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}</div>
+    <div class="kicker">Masse grasse estimée, ${new Date(cur.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}</div>
     ${A.bf != null ? `<div class="bfbig">${fmtKg(A.bf)}<span>%</span> ${P ? delta(A.bf, P.bf, ' pt') : ''}</div>
     <div><span class="tag ${cat[2]}">${cat[0]}</span> <span class="muted small">${cat[1]}</span></div>
     <div class="bfscale"><div class="bfz" style="--l:0;--w:${6 / 35 * 100}%"></div><div class="bfz a" style="--l:${6 / 35 * 100}%;--w:${8 / 35 * 100}%"></div><div class="bfz f" style="--l:${14 / 35 * 100}%;--w:${4 / 35 * 100}%"></div><div class="bfz m" style="--l:${18 / 35 * 100}%;--w:${7 / 35 * 100}%"></div><div class="bfz h" style="--l:${25 / 35 * 100}%;--w:${10 / 35 * 100}%"></div><b style="left:${Math.min(100, A.bf / 35 * 100)}%"></b></div>
@@ -959,7 +959,7 @@ ui.photoPose = 'face'; ui.cam = { facing: 'environment', ghost: true, timer: 10 
 function viewPhotos() {
   return `<header class="top"><a href="#/more" class="back">‹</a><h1>Photos</h1></header>
   <div class="card">
-    <div class="kicker">PHOTOS DU MOIS</div>
+    <div class="kicker">Photos du mois</div>
     <p class="small muted">Prends les 3 poses le même jour que tes mensurations. Les photos restent uniquement sur ce téléphone.</p>
     <details class="howto"><summary>Les règles pour des photos comparables</summary><ul>${PHOTO_RULES.map(r => `<li>${r}</li>`).join('')}</ul></details>
     <div class="poses">${POSES.map(([k, n]) => `<div class="pose"><a class="btn" href="#/photo-cam/${k}">📸 ${n}</a>

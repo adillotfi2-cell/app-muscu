@@ -946,3 +946,31 @@ nav.tabs a.on { color: var(--txt); font-weight: 700; } nav.tabs a.on svg { strok
 .goal .btn, .goal button { box-shadow: none !important; border-radius: 3px !important; }
 #bigtimer .ring { filter: none; }
 svg.body .lbl { letter-spacing: 1px; }
+
+/* Galerie : textes, alignements, débordements */
+body { overflow-wrap: break-word; font-variant-numeric: lining-nums; }
+h1, h2, h3, .display, .day-big, .g-main b, .tdy-hello, .sess-name { font-variant-numeric: lining-nums; font-feature-settings: "lnum" 1; }
+.grow, .row.sb > *:first-child { min-width: 0; }
+.btn { display: inline-flex; align-items: center; justify-content: center; text-align: center; line-height: 1.2; }
+.btn.big { display: flex; }
+.pacts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
+.pacts .btn { padding: 8px 4px; font-size: 13.5px; white-space: nowrap; }
+.seg button { white-space: nowrap; padding: 0 4px; }
+.seg.wide button { font-size: 13.5px; }
+.sess.live { gap: 12px; } .sess.live > div { min-width: 0; } .sess.live h2 { font-size: 20px; line-height: 1.2; } .sess-go { flex: none; }
+.day-lb { max-width: 190px; }
+#toast { max-width: calc(100vw - 40px); width: max-content; border-radius: 10px; padding: 10px 16px; font-size: 14.5px; line-height: 1.35; text-align: center; }
+#timer { left: 12px; right: 12px; border-radius: 6px; padding: 8px 10px; }
+#timer .row.sb { gap: 8px; }
+#timer .grow { min-width: 0; }
+#timer .l { max-width: none; }
+#timer .tools { flex: none; gap: 4px; }
+#timer .tools button { min-width: 0; padding: 0 9px; height: 38px; font-size: 14px; border-radius: 4px; }
+#timer .tools button:last-child { background: var(--txt); color: var(--bg); }
+.g-main { margin-bottom: 8px; }
+.eqrow { flex-wrap: wrap; overflow: visible; }
+.hb-main { align-self: center; }
+.hb-act { align-items: center; }
+.stats4 span, .dstats span { line-height: 1.25; }
+#bigtimer .clock, #timer .t, .strip .chrono b { font-variant-numeric: lining-nums tabular-nums; font-feature-settings: "lnum" 1, "tnum" 1; }
+.g-main b { white-space: nowrap; }
