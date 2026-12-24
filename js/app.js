@@ -2,6 +2,7 @@ import { load, persist, resetAll, uid, allExercises, findExercise, MUSCLES, MAX_
 import { EQUIPMENT, slug } from './exercises.js';
 import { bodyHTML, paintBodies, muscleAt } from './body.js';
 import { HABITS, habitList, habitState, dayScore } from './daily.js';
+import { muscleToday } from './logic.js';
 import { MEASURES, GENERAL_RULES, analyse, bfCategory, whtrCategory, isFull, monthlyDue } from './measures.js';
 import { POSES, PHOTO_RULES, addPhoto, delPhoto, listPhotos, toJpeg, fileToJpeg, startCam, stopCam } from './photos.js';
 import { computeTrophies, trophyLevels, weekStreak, TIERS } from './trophies.js';
@@ -86,6 +87,30 @@ function recovBars(rd) {
   if (!ms.length) return '';
   return `<div class="recov">${ms.map(m => { const v = rd.rec[m], c = v >= 80 ? 'ok' : v >= (BIG_MUSCLES.includes(m) ? 60 : 50) ? 'mid' : 'low';
     return `<div class="rv ${c}"><span>${MUSCLES[m]}</span><i><b style="width:${v}%"></b></i><em>${v} %</em></div>`; }).join('')}</div>`;
+}
+// État des muscles aujourd'hui (accueil)
+function musclesTodayCard() {
+  const T = muscleToday(S), tg = S.settings.targets || {};
+  const ms = Object.keys(MUSCLES).filter(m => (tg[m]?.[0] ?? 0) > 0 || T.rec[m] < 100 || T.last[m] != null && T.last[m] < 120);
+  if (!ms.length) return '';
+  const tired = ms.filter(m => T.rec[m] < 70).sort((a, b) => T.rec[a] - T.rec[b]);
+  const mid = ms.filter(m => T.rec[m] >= 70 && T.rec[m] < 90).sort((a, b) => T.rec[a] - T.rec[b]);
+  const ready = ms.filter(m => T.rec[m] >= 90);
+  const overall = Math.round(ms.reduce((a, m) => a + T.rec[m], 0) / ms.length);
+  const ago = h => h == null ? '' : h < 20 ? 'travaillé aujourd\'hui' : h < 44 ? 'travaillé hier' : `travaillé il y a ${Math.round(h / 24)} j`;
+  const row = (m, cls) => `<div class="mt-r ${cls}"><span class="mt-n">${MUSCLES[m]}</span><span class="mt-v"><b>${T.rec[m]} %</b><small>${T.eta[m] ? 'prêt ' + etaText(T.eta[m]) : ago(T.last[m])}</small></span></div>`;
+  const msg = !tired.length && !mid.length ? 'Tout ton corps est reposé : tu peux t\'entraîner à fond.' : tired.length ? `${tired.length} muscle${tired.length > 1 ? 's' : ''} encore fatigué${tired.length > 1 ? 's' : ''} : évite de ${tired.length > 1 ? 'les' : 'le'} charger lourd aujourd'hui.` : 'Quelques muscles finissent de récupérer, le reste est prêt.';
+  const st = {}; ms.forEach(m => { const f = 1 - T.rec[m] / 100; if (f > 0.1) st[m] = { ratio: f, over: false }; });
+  return `<section class="mtc">
+    <div class="sec-h"><h3>Tes muscles aujourd'hui</h3><span class="mt-all">${overall} %</span></div>
+    <p class="mt-msg">${msg}</p>
+    ${bodyHTML(st, null, 'mini fatigue')}
+    <p class="mt-leg"><i class="l0"></i>reposé <i class="l1"></i>en récupération <i class="l2"></i>fatigué</p>
+    ${tired.length ? `<p class="mt-g bad">Fatigués</p>${tired.map(m => row(m, 'bad')).join('')}` : ''}
+    ${mid.length ? `<p class="mt-g mid">Presque prêts</p>${mid.map(m => row(m, 'mid')).join('')}` : ''}
+    ${ready.length ? `<p class="mt-g ok">Prêts</p><p class="mt-ready">${ready.map(m => MUSCLES[m]).join(' · ')}</p>` : ''}
+    <p class="mt-note">Estimation d'après tes séances des 5 derniers jours (séries, RPE) : environ 72 h pour les gros muscles, 48 h pour les moyens, 36 h pour les petits.</p>
+  </section>`;
 }
 function etaText(d) {
   if (!d) return 'dès que tu te sens frais';
@@ -231,6 +256,8 @@ function viewHome() {
       ${!rd?.today ? `<a class="btn big glow" href="#/checkin/${next.id}">Commencer la séance</a>
       <div class="sess-alt"><button data-a="restToday">Prendre un jour de repos</button><details><summary>Autre séance</summary>${S.programs.map(p => `<a class="li" href="#/checkin/${p.id}">${esc(p.name)}</a>`).join('')}</details></div>` : ''}
     </section>` : ''}
+
+  ${musclesTodayCard()}
 
   <section class="habits">
     <div class="sec-h"><h3>Ta journée</h3><a href="#/habits">Modifier</a></div>

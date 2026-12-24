@@ -609,3 +609,20 @@ export function readiness(S, now = new Date()) {
   const chosen = !today && !!S.restDays?.[localDay(now)];
   return { chosen, rest: reasons.length > 0 && !today && !chosen, today, reasons, cautions, rec, next, nextMuscles: nm, streak, maxDays, eta };
 }
+
+// État des muscles à un instant : récupération (%), heure à laquelle chacun sera prêt (≥ 90 %), dernier entraînement
+export function muscleToday(S, now = Date.now()) {
+  const rec = recOf(fatigueAt(S, now)), eta = {}, last = {};
+  for (const m in rec) {
+    if (rec[m] >= 90) { eta[m] = null; continue; }
+    let t = null;
+    for (let h = 1; h <= 120; h++) { const r = recOf(fatigueAt(S, now + h * 3600e3))[m]; if (r >= 90) { t = new Date(now + h * 3600e3); break; } }
+    eta[m] = t;
+  }
+  for (const s of S.sessions) {
+    if (!s.end) continue;
+    for (const ex of s.exercises) { if (!doneWork(ex).length) continue;
+      for (const m of findExercise(S, ex.exId).primary) { const h = (now - new Date(s.end)) / 3600e3; if (h >= 0 && (last[m] == null || h < last[m])) last[m] = h; } }
+  }
+  return { rec, eta, last };
+}
