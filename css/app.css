@@ -1031,3 +1031,13 @@ h1, h2, h3, .display, .day-big, .g-main b, .tdy-hello, .sess-name { font-variant
 .wk-h em { font-style: normal; }
 .wk-now[hidden] { display: none; }
 .wkbox { touch-action: auto; }
+/* Ruban de jours libre (v1.2.3) */
+.wkscroll { scroll-snap-type: none; }
+.wkrow { display: flex; }
+.wkrow .wk-d { flex: 0 0 calc(100% / 7); position: relative; padding: 2px 0; }
+.wkscroll { display: block; }
+.wkrow { width: max-content; }
+.wkrow .wk-d { width: calc((100vw - 40px) / 7); flex: none; }
+.wkrow .wk-d.m1::before { content: ''; position: absolute; left: 0; top: 4px; bottom: 4px; width: 1px; background: var(--line); }
+.wk-h span { justify-content: space-between; padding: 0 4px; }
+.wk-h em { font-weight: 700; color: var(--txt); font-size: 14px; }

@@ -158,37 +158,31 @@ function habitRow(h, day, ctx) {
   return `<div class="hb ${done ? 'done' : ''}"><button class="hb-ic" data-a="hbInfo" data-id="${h.id}" aria-label="Pourquoi">${h.icon}</button><div class="hb-main" ${h.kind === 'count' ? `data-a="hbEdit" data-id="${h.id}"` : ''}>${main}</div><div class="hb-act">${act}</div></div>`;
 }
 const WK_PAST = 26, WK_FUT = 4;
-function weekLabel(off) {
-  const [ws, we] = weekBounds(S, off), last = new Date(we); last.setDate(last.getDate() - 1);
-  const f = d => d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
-  return off === 0 ? 'Cette semaine' : off === -1 ? 'Semaine dernière' : off === 1 ? 'Semaine prochaine' : `Du ${f(ws)} au ${f(last)}`;
-}
+// Bande de jours de l'accueil : un seul ruban qui défile librement (pas de pages)
 function weekRings() {
-  const today = localDay(new Date()), off = ui.wkOff || 0;
-  const page = o => { const [ws] = weekBounds(S, o);
-    return `<div class="wk">${[...Array(7)].map((_, i) => { const d = new Date(ws); d.setDate(d.getDate() + i); const k = localDay(d), fut = k > today;
-      const c = fut ? {} : homeCtx(k), sc = fut ? { p: 0 } : dayScore(S, k, c), lv = fut || !sc.p ? 0 : sc.p >= 1 ? 3 : sc.p >= .5 ? 2 : 1;
-      return `<div class="wk-d p${lv} ${k === today ? 'today' : ''} ${fut ? 'fut' : ''}"><span>${d.toLocaleDateString('fr-FR', { weekday: 'narrow' })}</span><b>${d.getDate()}</b><i class="${c.trained ? 't' : c.rest ? 'r' : ''}"></i></div>`; }).join('')}</div>`; };
-  const offs = []; for (let o = -WK_PAST; o <= WK_FUT; o++) offs.push(o);
+  const today = localDay(new Date()), [ws0] = weekBounds(S, -WK_PAST), n = (WK_PAST + WK_FUT + 1) * 7;
+  const days = [...Array(n)].map((_, i) => { const d = new Date(ws0); d.setDate(d.getDate() + i); const k = localDay(d), fut = k > today;
+    const c = fut ? {} : homeCtx(k), sc = fut ? { p: 0 } : dayScore(S, k, c), lv = fut || !sc.p ? 0 : sc.p >= 1 ? 3 : sc.p >= .5 ? 2 : 1;
+    return `<div class="wk-d p${lv} ${k === today ? 'today' : ''} ${fut ? 'fut' : ''} ${d.getDate() === 1 ? 'm1' : ''}" data-m="${d.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}"><span>${d.toLocaleDateString('fr-FR', { weekday: 'narrow' })}</span><b>${d.getDate()}</b><i class="${c.trained ? 't' : c.rest ? 'r' : ''}"></i></div>`; }).join('');
   queueMicrotask(initWeek);
-  return `<div class="wkbox"><div class="wk-h"><button data-a="wkNav" data-d="-1" aria-label="Semaine précédente">‹</button><span><em id="wklbl">${weekLabel(off)}</em><button class="wk-now" data-a="wkNav" data-d="0" ${off ? '' : 'hidden'}>Revenir</button></span><button data-a="wkNav" data-d="1" aria-label="Semaine suivante">›</button></div>
-  <div class="wkscroll" id="wkscroll">${offs.map(page).join('')}</div></div>`;
+  return `<div class="wkbox"><div class="wk-h"><span><em id="wklbl"></em><button class="wk-now" data-a="wkNav" hidden>Revenir à aujourd'hui</button></span></div>
+  <div class="wkscroll" id="wkscroll"><div class="wkrow">${days}</div></div></div>`;
 }
-// Bande de semaines : défilement natif (inertie + aimantation), position gardée entre deux affichages
 function initWeek() {
   const sc = document.getElementById('wkscroll'); if (!sc || sc.dataset.init) return; sc.dataset.init = 1;
-  const idx = o => o + WK_PAST;
-  sc.scrollLeft = idx(ui.wkOff || 0) * sc.clientWidth;
-  let t;
-  sc.addEventListener('scroll', () => {
-    const o = Math.round(sc.scrollLeft / sc.clientWidth) - WK_PAST;
-    if (o !== ui.wkOff) { ui.wkOff = o; document.getElementById('wklbl').textContent = weekLabel(o); document.querySelector('.wk-now').hidden = !o; }
-  }, { passive: true });
+  const dw = sc.clientWidth / 7, home = WK_PAST * 7 * dw;
+  sc.scrollLeft = ui.wkScroll ?? home;
+  const upd = () => {
+    ui.wkScroll = sc.scrollLeft;
+    const mid = sc.querySelector('.wkrow').children[Math.min(Math.floor((sc.scrollLeft + sc.clientWidth / 2) / dw), (WK_PAST + WK_FUT + 1) * 7 - 1)];
+    const m = mid?.dataset.m || ''; document.getElementById('wklbl').textContent = m.charAt(0).toUpperCase() + m.slice(1);
+    document.querySelector('.wk-now').hidden = Math.abs(sc.scrollLeft - home) < dw * 3;
+  };
+  upd(); sc.addEventListener('scroll', upd, { passive: true });
 }
-function shiftWeek(d) {
+function shiftWeek() {
   const sc = document.getElementById('wkscroll'); if (!sc) return;
-  const target = d === 0 ? 0 : Math.max(-WK_PAST, Math.min(WK_FUT, (ui.wkOff || 0) + d));
-  sc.scrollTo({ left: (target + WK_PAST) * sc.clientWidth, behavior: 'smooth' });
+  sc.scrollTo({ left: WK_PAST * 7 * sc.clientWidth / 7, behavior: 'smooth' });
 }
 function viewHome() {
   const next = nextProgram(S);
