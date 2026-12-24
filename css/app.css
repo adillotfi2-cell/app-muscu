@@ -1041,3 +1041,24 @@ h1, h2, h3, .display, .day-big, .g-main b, .tdy-hello, .sess-name { font-variant
 .wkrow .wk-d.m1::before { content: ''; position: absolute; left: 0; top: 4px; bottom: 4px; width: 1px; background: var(--line); }
 .wk-h span { justify-content: space-between; padding: 0 4px; }
 .wk-h em { font-weight: 700; color: var(--txt); font-size: 14px; }
+
+/* Tâches : − à gauche, info centrée, + à droite (v1.2.4) */
+.hb.cnt { grid-template-columns: 52px 1fr 52px; gap: 10px; align-items: center; }
+.hb-c { text-align: center; min-width: 0; cursor: pointer; }
+.hb-c b { display: block; font-size: 15.5px; font-weight: 600; }
+.hb-c span { display: block; font-size: 13px; color: var(--mut); margin-top: 1px; font-variant-numeric: tabular-nums; }
+.hb.done .hb-c span { color: var(--ok); }
+.hb-c .hb-bar { margin: 6px auto 0; max-width: 180px; }
+.hb-pm { width: 52px; height: 46px; border-radius: 12px; border: 1px solid #d9cdb6; background: transparent; color: var(--acc2); font: inherit; font-size: 22px; font-weight: 500; line-height: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 0; }
+.hb-pm small { font-size: 10.5px; font-weight: 700; }
+.hb-pm.plus { background: var(--txt); border-color: var(--txt); color: var(--bg); }
+.hb-pm:active { transform: scale(.94); }
+.hb-pm[disabled] { opacity: .3; }
+.hb.cnt .hb-ic { width: 52px; height: 46px; font-size: 20px; display: grid; place-items: center; }
+.hb-r { display: flex; justify-content: center; }
+.hb-go { height: 40px; min-width: 52px; padding: 0 10px; border-radius: 99px; border: 1px solid #d9cdb6; background: transparent; color: var(--acc2); font: inherit; font-size: 13.5px; font-weight: 700; display: grid; place-items: center; }
+.hb-r .hb-chk { width: 34px; height: 34px; }
+
+/* Ruban de jours : aimanté jour par jour */
+.wkscroll { scroll-snap-type: x mandatory; }
+.wkrow .wk-d { scroll-snap-align: start; }

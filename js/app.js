@@ -144,18 +144,21 @@ function ringSVG(p, size = 132, stroke = 11, cls = '') {
 const fmtN = (v, dec) => dec ? fmtKg(Math.round(v * 100) / 100) : Math.round(v).toLocaleString('fr-FR');
 function habitRow(h, day, ctx) {
   const st = habitState(S, h, day, ctx), done = st.p >= 1;
-  let main, act = '';
-  if (h.kind === 'count') {
-    main = `<div class="hb-t"><b>${esc(h.name)}</b><span>${fmtN(st.v, h.dec)} <small>/ ${st.g >= 1000 ? fmtKg(st.g / 1000) + 'k' : fmtN(st.g, h.dec)}${h.unit === 'pas' ? '' : ' ' + h.unit}</small></span></div><div class="hb-bar"><i style="width:${st.p * 100}%"></i></div>`;
-    act = h.step.map(x => `<button class="hb-plus" data-a="hbAdd" data-id="${h.id}" data-v="${x}">+${x >= 1000 ? fmtKg(x / 1000) + 'k' : fmtN(x, h.dec)}</button>`).join('');
-  } else {
-    main = `<div class="hb-t"><b>${esc(h.name)}</b><span>${esc(st.txt)}</span></div>`;
-    if (h.kind === 'check') act = `<button class="hb-chk ${done ? 'on' : ''}" data-a="hbCheck" data-id="${h.id}" aria-label="${esc(h.name)}">${done ? '✓' : ''}</button>`;
-    else if (h.id === 'weigh' && !done) act = `<button class="hb-plus" data-a="hbWeigh">Peser</button>`;
-    else if (h.id === 'workout' && !done && !S.active) { const n = nextProgram(S); act = n ? `<a class="hb-plus" href="#/checkin/${n.id}">Démarrer</a>` : ''; }
-    else if (done) act = '<span class="hb-ok">✓</span>';
+  const stepTxt = x => x >= 1000 ? fmtKg(x / 1000) + 'k' : fmtN(x, h.dec);
+  if (h.kind === 'count') { // − à gauche, + à droite, l'information au centre
+    const x = h.step[0];
+    return `<div class="hb cnt ${done ? 'done' : ''}">
+      <button class="hb-pm" data-a="hbAdd" data-id="${h.id}" data-v="${-x}" ${st.v > 0 ? '' : 'disabled'} aria-label="Retirer ${stepTxt(x)}">−<small>${stepTxt(x)}</small></button>
+      <div class="hb-c" data-a="hbEdit" data-id="${h.id}"><b>${h.icon} ${esc(h.name)}</b><span>${fmtN(st.v, h.dec)} <small>/ ${st.g >= 1000 ? fmtKg(st.g / 1000) + 'k' : fmtN(st.g, h.dec)}${h.unit === 'pas' ? ' pas' : ' ' + h.unit}</small></span><div class="hb-bar"><i style="width:${st.p * 100}%"></i></div></div>
+      <button class="hb-pm plus" data-a="hbAdd" data-id="${h.id}" data-v="${x}" aria-label="Ajouter ${stepTxt(x)}">+<small>${stepTxt(x)}</small></button></div>`;
   }
-  return `<div class="hb ${done ? 'done' : ''}"><button class="hb-ic" data-a="hbInfo" data-id="${h.id}" aria-label="Pourquoi">${h.icon}</button><div class="hb-main" ${h.kind === 'count' ? `data-a="hbEdit" data-id="${h.id}"` : ''}>${main}</div><div class="hb-act">${act}</div></div>`;
+  let act = '';
+  if (h.kind === 'check') act = `<button class="hb-chk ${done ? 'on' : ''}" data-a="hbCheck" data-id="${h.id}" aria-label="${esc(h.name)}">${done ? '✓' : ''}</button>`;
+  else if (h.id === 'weigh' && !done) act = `<button class="hb-go" data-a="hbWeigh">Peser</button>`;
+  else if (h.id === 'workout' && !done && !S.active) { const n = nextProgram(S); act = n ? `<a class="hb-go" href="#/checkin/${n.id}">Go</a>` : ''; }
+  else if (done) act = '<span class="hb-ok">✓</span>';
+  return `<div class="hb cnt ${done ? 'done' : ''}"><button class="hb-ic" data-a="hbInfo" data-id="${h.id}" aria-label="Pourquoi">${h.icon}</button>
+    <div class="hb-c" ${h.kind === 'check' ? `data-a="hbCheck" data-id="${h.id}"` : ''}><b>${esc(h.name)}</b><span>${esc(st.txt)}</span></div><div class="hb-r">${act}</div></div>`;
 }
 const WK_PAST = 26, WK_FUT = 4;
 // Bande de jours de l'accueil : un seul ruban qui défile librement (pas de pages)
@@ -1244,7 +1247,7 @@ const actions = {
   hbInfo(el) { const h = HABITS.find(x => x.id === el.dataset.id); if (h) info(`${h.icon} ${h.name} : ${h.why}`); },
   hbAdd(el) {
     const k = localDay(new Date()), d = ((S.days ||= {})[k] ||= {});
-    d[el.dataset.id] = Math.round(((+d[el.dataset.id] || 0) + +el.dataset.v) * 100) / 100; save(); render();
+    d[el.dataset.id] = Math.max(0, Math.round(((+d[el.dataset.id] || 0) + +el.dataset.v) * 100) / 100); save(); render();
   },
   hbCheck(el) { const k = localDay(new Date()), d = ((S.days ||= {})[k] ||= {}); d[el.dataset.id] = !d[el.dataset.id]; save(); render(); },
   hbEdit(el) {
