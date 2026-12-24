@@ -158,10 +158,14 @@ function habitRow(h, day, ctx) {
   return `<div class="hb ${done ? 'done' : ''}"><button class="hb-ic" data-a="hbInfo" data-id="${h.id}" aria-label="Pourquoi">${h.icon}</button><div class="hb-main" ${h.kind === 'count' ? `data-a="hbEdit" data-id="${h.id}"` : ''}>${main}</div><div class="hb-act">${act}</div></div>`;
 }
 function weekRings() {
-  const [ws] = weekBounds(S, 0), today = localDay(new Date());
-  return `<div class="wk">${[...Array(7)].map((_, i) => { const d = new Date(ws); d.setDate(d.getDate() + i); const k = localDay(d), fut = k > today;
+  const off = ui.wkOff || 0, [ws, we] = weekBounds(S, off), today = localDay(new Date());
+  const last = new Date(we); last.setDate(last.getDate() - 1);
+  const f = d => d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+  const lbl = off === 0 ? 'Cette semaine' : off === -1 ? 'Semaine dernière' : off === 1 ? 'Semaine prochaine' : `Du ${f(ws)} au ${f(last)}`;
+  return `<div class="wkbox"><div class="wk-h"><button data-a="wkNav" data-d="-1" aria-label="Semaine précédente">‹</button><span>${lbl}${off ? '<button class="wk-now" data-a="wkNav" data-d="0">Revenir</button>' : ''}</span><button data-a="wkNav" data-d="1" aria-label="Semaine suivante">›</button></div>
+  <div class="wk ${ui.wkAnim || ''}">${[...Array(7)].map((_, i) => { const d = new Date(ws); d.setDate(d.getDate() + i); const k = localDay(d), fut = k > today;
     const c = homeCtx(k), sc = fut ? { p: 0 } : dayScore(S, k, c), lv = fut || !sc.p ? 0 : sc.p >= 1 ? 3 : sc.p >= .5 ? 2 : 1;
-    return `<div class="wk-d p${lv} ${k === today ? 'today' : ''} ${fut ? 'fut' : ''}"><span>${d.toLocaleDateString('fr-FR', { weekday: 'narrow' })}</span><b>${d.getDate()}</b><i class="${c.trained ? 't' : c.rest ? 'r' : ''}"></i></div>`; }).join('')}</div>`;
+    return `<div class="wk-d p${lv} ${k === today ? 'today' : ''} ${fut ? 'fut' : ''}"><span>${d.toLocaleDateString('fr-FR', { weekday: 'narrow' })}</span><b>${d.getDate()}</b><i class="${c.trained ? 't' : c.rest ? 'r' : ''}"></i></div>`; }).join('')}</div></div>`;
 }
 function viewHome() {
   const next = nextProgram(S);
@@ -1247,6 +1251,7 @@ const actions = {
   },
   hbNew() { const n = document.getElementById('hbnew').value.trim(); if (!n) return; (S.settings.customHabits ||= []).push({ id: 'c' + uid(), name: n, icon: '✦' }); save(); render(); },
   hbDel(el) { S.settings.customHabits = (S.settings.customHabits || []).filter(h => h.id !== el.dataset.id); save(); render(); },
+  wkNav(el) { const d = +el.dataset.d; shiftWeek(d === 0 ? -(ui.wkOff || 0) : d); },
   restToday(el) {
     S.restDays ||= {}; const k = localDay(new Date());
     if (el.dataset.off) { delete S.restDays[k]; toast('Repos annulé'); }
@@ -1750,6 +1755,17 @@ document.addEventListener('click', e => {
 
 // ------------------------------------------------------------------ Glisser une série à gauche ou à droite = supprimer (avec confirmation)
 let sw = null;
+// Glisser la semaine de l'accueil à gauche ou à droite
+function shiftWeek(d) {
+  if (!d) return; ui.wkOff = Math.min(8, (ui.wkOff || 0) + d); ui.wkAnim = d > 0 ? 'in-r' : 'in-l';
+  const y = scrollY; render(); scrollTo(0, y); ui.wkAnim = '';
+}
+let wkT = null;
+document.addEventListener('touchstart', e => { const w = e.target.closest('.wkbox'); wkT = w ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }, { passive: true });
+document.addEventListener('touchend', e => {
+  if (!wkT) return; const t = e.changedTouches[0], dx = t.clientX - wkT.x, dy = t.clientY - wkT.y; wkT = null;
+  if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) shiftWeek(dx < 0 ? 1 : -1);
+});
 document.addEventListener('touchstart', e => {
   const row = e.target.closest('[data-swipe]'); if (!row || e.touches.length > 1) { sw = null; return; }
   sw = { row, x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0, on: false };
