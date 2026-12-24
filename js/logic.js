@@ -1,6 +1,7 @@
 import { MEASURES, analyse } from './measures.js';
 import { findExercise, MUSCLES } from './store.js';
 import { EQUIPMENT, repKind } from './exercises.js';
+import { HABITS, habitList } from './daily.js';
 
 export const SLOTS = { matin: 'Matin', midi: 'Midi', aprem: 'Après-midi', soir: 'Soir' };
 // [clé, nom, extrémité vide, extrémité pleine] — stockée de 1 (jauge vide) à 5 (jauge pleine)
@@ -318,6 +319,20 @@ export function recapText(S, from, to, label) {
     L.push(`Cardio après séance : ${by.length ? by.join(', ') : 'aucun'}${asked ? ` · oui ${sessions.filter(s => (s.cardio || []).length || s.cardioAnswer === 'oui').length}/${asked} fois quand la question a été posée` : ''}`);
   }
 
+
+  // Tâches du quotidien
+  { const keys = Object.keys(S.days || {}).filter(k => { const t = new Date(k + 'T12:00:00'); return t >= from && t < to; }).sort();
+    const list = habitList(S).filter(h => h.kind !== 'auto');
+    if (keys.length && list.length) {
+      L.push('', '== TÂCHES DU QUOTIDIEN (jours renseignés : ' + keys.length + ') ==');
+      for (const h of list) {
+        const vals = keys.map(k => S.days[k]?.[h.id]).filter(v => v != null && v !== '' && v !== false);
+        if (h.kind === 'check') L.push(`${h.name}${h.unit ? ' (' + (h.goal ?? h.def) + ' ' + h.unit + ')' : ''} : ${vals.length}/${keys.length} jours`);
+        else { const n = vals.map(Number).filter(v => v > 0); const g = +h.goal || 1;
+          L.push(`${h.name} (objectif ${fmtKg(g)} ${h.unit}) : moyenne ${n.length ? fmtKg(Math.round(n.reduce((a, b) => a + b, 0) / n.length * 10) / 10) : '–'} ${h.unit} · objectif atteint ${n.filter(v => v >= g).length}/${keys.length} jours`); }
+      }
+      L.push('Détail par jour : ' + keys.map(k => { const d = S.days[k]; return `${new Date(k + 'T12:00:00').toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })} ${list.map(h => d[h.id] == null || d[h.id] === '' || d[h.id] === false ? '' : h.kind === 'check' ? h.name.toLowerCase() + ' ✓' : `${h.name.toLowerCase()} ${fmtKg(d[h.id])}`).filter(Boolean).join(', ') || '–'}`; }).join(' | '));
+    } }
 
   // Repos et récupération
   { const inR = d => { const t = new Date(d + 'T12:00:00'); return t >= from && t < to; };

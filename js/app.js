@@ -1,6 +1,7 @@
 import { load, persist, resetAll, uid, allExercises, findExercise, MUSCLES, MAX_PROGRAMS, applyRepRanges } from './store.js';
 import { EQUIPMENT, slug } from './exercises.js';
 import { bodyHTML, paintBodies, muscleAt } from './body.js';
+import { HABITS, habitList, habitState, dayScore } from './daily.js';
 import { MEASURES, GENERAL_RULES, analyse, bfCategory, whtrCategory, isFull, monthlyDue } from './measures.js';
 import { POSES, PHOTO_RULES, addPhoto, delPhoto, listPhotos, toJpeg, fileToJpeg, startCam, stopCam } from './photos.js';
 import { computeTrophies, trophyLevels, weekStreak, TIERS } from './trophies.js';
@@ -32,7 +33,7 @@ const isStandalone = () => window.navigator.standalone || matchMedia('(display-m
 const routes = {
   '': viewHome, checkin: viewCheckin, session: viewSession, programs: viewPrograms, program: viewProgram,
   body: viewBody, history: viewHistory, library: viewLibrary, exercise: viewExercise, 'exercise-edit': viewExerciseEdit,
-  recap: viewRecap, settings: viewSettings, more: viewMore, summary: viewSummary, weight: viewWeight, measures: viewMeasures, trophies: viewTrophies, photos: viewPhotos, 'photo-cam': viewPhotoCam,
+  recap: viewRecap, settings: viewSettings, more: viewMore, summary: viewSummary, weight: viewWeight, habits: viewHabits, measures: viewMeasures, trophies: viewTrophies, photos: viewPhotos, 'photo-cam': viewPhotoCam,
 };
 
 function render() {
@@ -53,7 +54,7 @@ function render() {
   updateTimer();
 }
 function tabOf(r) {
-  if (['', 'checkin', 'session'].includes(r)) return 'home';
+  if (['', 'checkin', 'session', 'habits'].includes(r)) return 'home';
   if (['programs', 'program'].includes(r)) return 'programs';
   if (r === 'body') return 'body';
   if (['trophies', 'photos', 'photo-cam', 'measures', 'weight'].includes(r)) return 'more';
@@ -61,6 +62,23 @@ function tabOf(r) {
   return 'more';
 }
 window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
+
+// ------------------------------------------------------------------ Tâches du quotidien
+function viewHabits() {
+  const cfg = S.settings.habits || {};
+  return `<header class="top"><a href="#/" class="back">‹</a><h1>Ta journée</h1></header>
+  <p class="muted small">Choisis les objectifs qui comptent pour toi. Ils sont réglés d'après les recommandations scientifiques ; touche une icône pour voir pourquoi.</p>
+  <div class="card">
+    ${HABITS.map(h => { const on = cfg[h.id]?.on ?? true, goal = cfg[h.id]?.goal ?? h.def;
+      return `<div class="hbs"><button class="hb-ic" data-a="hbInfo" data-id="${h.id}">${h.icon}</button><div class="hbs-t"><b>${h.name}</b>${h.def != null ? `<label class="hbs-g">Objectif <input inputmode="decimal" data-f="hb.${h.id}" value="${fmtKg(goal)}"> ${h.unit}</label>` : `<small>${h.kind === 'auto' ? 'Coché automatiquement' : ''}</small>`}</div>
+      <label class="sw"><input type="checkbox" data-f="hbon.${h.id}" ${on ? 'checked' : ''}><i></i></label></div>`; }).join('')}
+  </div>
+  <div class="card"><b>Tes objectifs perso</b>
+    ${(S.settings.customHabits || []).map(h => `<div class="hbs"><span class="hb-ic">${esc(h.icon)}</span><div class="hbs-t"><b>${esc(h.name)}</b></div><button class="btn sm ghost danger" data-a="hbDel" data-id="${h.id}">Retirer</button></div>`).join('') || '<p class="muted small">Par exemple : étirements 10 min, lecture, pas d\'écran avant de dormir.</p>'}
+    <div class="row"><input id="hbnew" placeholder="Nouvel objectif" style="flex:1"><button class="btn sm" data-a="hbNew">Ajouter</button></div>
+  </div>
+  <div class="card"><label>Ton prénom (pour l'accueil)<input data-f="st.name" value="${esc(S.settings.name || '')}" placeholder="Prénom"></label></div>`;
+}
 
 // ------------------------------------------------------------------ Récupération
 function recovBars(rd) {
@@ -113,6 +131,38 @@ function restCard(rd) {
 }
 
 // ------------------------------------------------------------------ Accueil
+function homeCtx(day) {
+  const ss = finishedSessions(S).filter(x => localDay(x.start) === day);
+  const w = (S.measures || []).find(m => m.weight && localDay(m.date) === day);
+  const cmin = ss.flatMap(x => x.cardio || []).reduce((a, c) => a + (+c.min || 0), 0);
+  return { trained: ss.length > 0, trainedName: ss[0]?.programName.split(' ')[0] + ' faite', rest: !!S.restDays?.[day], weight: w ? +w.weight : null, cardioMin: cmin, nextName: nextProgram(S)?.name.split(' ')[0] };
+}
+function ringSVG(p, size = 132, stroke = 11, cls = '') {
+  const r = (size - stroke) / 2, c = 2 * Math.PI * r;
+  return `<svg class="ring ${cls}" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" class="rg-bg" stroke-width="${stroke}"/><circle cx="${size / 2}" cy="${size / 2}" r="${r}" class="rg-fg" stroke-width="${stroke}" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - Math.min(1, p))}" transform="rotate(-90 ${size / 2} ${size / 2})"/></svg>`;
+}
+const fmtN = (v, dec) => dec ? fmtKg(Math.round(v * 100) / 100) : Math.round(v).toLocaleString('fr-FR');
+function habitRow(h, day, ctx) {
+  const st = habitState(S, h, day, ctx), done = st.p >= 1;
+  let main, act = '';
+  if (h.kind === 'count') {
+    main = `<div class="hb-t"><b>${esc(h.name)}</b><span>${fmtN(st.v, h.dec)} <small>/ ${st.g >= 1000 ? fmtKg(st.g / 1000) + 'k' : fmtN(st.g, h.dec)}${h.unit === 'pas' ? '' : ' ' + h.unit}</small></span></div><div class="hb-bar"><i style="width:${st.p * 100}%"></i></div>`;
+    act = h.step.map(x => `<button class="hb-plus" data-a="hbAdd" data-id="${h.id}" data-v="${x}">+${x >= 1000 ? fmtKg(x / 1000) + 'k' : fmtN(x, h.dec)}</button>`).join('');
+  } else {
+    main = `<div class="hb-t"><b>${esc(h.name)}</b><span>${esc(st.txt)}</span></div>`;
+    if (h.kind === 'check') act = `<button class="hb-chk ${done ? 'on' : ''}" data-a="hbCheck" data-id="${h.id}" aria-label="${esc(h.name)}">${done ? '✓' : ''}</button>`;
+    else if (h.id === 'weigh' && !done) act = `<button class="hb-plus" data-a="hbWeigh">Peser</button>`;
+    else if (h.id === 'workout' && !done && !S.active) { const n = nextProgram(S); act = n ? `<a class="hb-plus" href="#/checkin/${n.id}">Démarrer</a>` : ''; }
+    else if (done) act = '<span class="hb-ok">✓</span>';
+  }
+  return `<div class="hb ${done ? 'done' : ''}"><button class="hb-ic" data-a="hbInfo" data-id="${h.id}" aria-label="Pourquoi">${h.icon}</button><div class="hb-main" ${h.kind === 'count' ? `data-a="hbEdit" data-id="${h.id}"` : ''}>${main}</div><div class="hb-act">${act}</div></div>`;
+}
+function weekRings() {
+  const [ws] = weekBounds(S, 0), today = localDay(new Date());
+  return `<div class="wk">${[...Array(7)].map((_, i) => { const d = new Date(ws); d.setDate(d.getDate() + i); const k = localDay(d), fut = k > today;
+    const sc = fut ? { p: 0 } : dayScore(S, k, homeCtx(k)), c = homeCtx(k);
+    return `<div class="wk-d ${k === today ? 'today' : ''} ${fut ? 'fut' : ''}">${ringSVG(sc.p, 34, 4, 'mini')}<i>${c.trained ? '●' : c.rest ? '–' : ''}</i><span>${d.toLocaleDateString('fr-FR', { weekday: 'narrow' })}</span></div>`; }).join('')}</div>`;
+}
 function viewHome() {
   const next = nextProgram(S);
   const rd = !S.active && next && S.settings.restRule !== false ? readiness(S) : null;
@@ -121,56 +171,58 @@ function viewHome() {
   const [ws, we] = weekBounds(S, 0);
   const cb = cycleBounds(S, 0);
   const st = muscleState(S, volume(S, ...(cb || [ws, we])).vol);
-  const behind = Object.entries(st).filter(([, x]) => x.target > 0).sort((a, b) => a[1].ratio - b[1].ratio).slice(0, 5);
+  const behind = Object.entries(st).filter(([, x]) => x.target > 0 && x.ratio < 1).sort((a, b) => a[1].ratio - b[1].ratio).slice(0, 4);
   const overs = Object.entries(st).filter(([, x]) => x.over);
   const last = finishedSessions(S)[0];
-  const weekCount = finishedSessions(S).filter(s => new Date(s.start) >= ws).length;
   const ios = /iPhone|iPad/.test(navigator.userAgent);
-  const streak = weekStreak(S, 4);
-  const days = [...Array(7)].map((_, i) => { const d = new Date(ws); d.setDate(d.getDate() + i); const n = finishedSessions(S).filter(s => new Date(s.start).toDateString() === d.toDateString()).length; return { d, n, today: d.toDateString() === new Date().toDateString() }; });
-  const quote = QUOTES[Math.floor(Date.now() / 864e5) % QUOTES.length];
-  const now = new Date();
+  const now = new Date(), day = localDay(now), ctx = homeCtx(day);
+  const sc = dayScore(S, day, ctx), list = habitList(S);
+  const h = now.getHours(), hello = h < 5 ? 'Bonne nuit' : h < 12 ? 'Bonjour' : h < 18 ? 'Bon après-midi' : 'Bonsoir';
+  const name = (S.settings.name || '').trim();
+  const nSets = p => p.exercises.filter(e => !e.optional).reduce((a, e) => a + e.sets.length, 0);
+  const left = list.filter(x => habitState(S, x, day, ctx).p < 1).length;
   return `
-  <section class="hero">
-    <div class="hero-img"></div>
-    <div class="hero-t">
-      <div class="kicker">${now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · ${fmtTime(now)}</div>
-      <h1 class="display">${greet(now)}</h1>
-      <p class="quote">${quote}</p>
-      <div class="hero-stats">
-        <div><b>${weekCount}</b><span>séances<br>cette semaine</span></div>
-        <div><b>${streak.current}</b><span>semaines<br>d'affilée 🔥</span></div>
-      </div>
+  <header class="tdy-head">
+    <div><p class="tdy-date">${now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+    <h1 class="tdy-hello">${hello}${name ? ', ' + esc(name) : ''}.</h1></div>
+    <a class="tdy-gear" href="#/settings" aria-label="Réglages"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a>
+  </header>
+
+  <section class="day">
+    <div class="day-ring">${ringSVG(sc.p, 116, 10)}<div class="day-c"><b>${sc.done}<small>/${sc.total}</small></b><span>${sc.done === sc.total && sc.total ? 'journée complète' : 'objectifs'}</span></div></div>
+    <div class="day-side">
+      <p class="day-msg">${sc.done === sc.total && sc.total ? 'Tout est fait. Le marbre se sculpte comme ça, jour après jour.' : left === 1 ? 'Plus qu\'un objectif pour boucler ta journée.' : `${left} objectifs restants aujourd'hui.`}</p>
     </div>
+    ${weekRings()}
   </section>
-  <div class="week">${days.map(x => { const r = !x.n && S.restDays?.[localDay(x.d)]; return `<div class="wd ${x.n ? 'done' : ''} ${r ? 'rest' : ''} ${x.today ? 'today' : ''}"><span>${x.d.toLocaleDateString('fr-FR', { weekday: 'narrow' })}</span><i>${x.n ? '✓' : r ? '🛌' : x.d.getDate()}</i></div>`; }).join('')}</div>
-  ${weightCard()}
-  ${ios && !isStandalone() ? `<div class="card info">📲 Pour installer l'app : bouton <b>Partager</b> de Safari → <b>Sur l'écran d'accueil</b>.</div>` : ''}
-  ${S.active ? `<div class="card hl"><div class="row sb"><div><b>Séance en cours</b><div class="muted">${esc(S.active.programName)} · commencée le ${fmtDT(S.active.start)}</div></div><a class="btn" href="#/session">Reprendre</a></div></div>` : ''}
+
+  ${ios && !isStandalone() ? `<div class="card info">📲 Pour installer l'app : bouton <b>Partager</b> de Safari, puis <b>Sur l'écran d'accueil</b>.</div>` : ''}
+  ${S.active ? `<a class="sess live" href="#/session"><div><p class="sess-k">Séance en cours</p><h2>${esc(S.active.programName)}</h2><p class="muted small">Commencée à ${fmtTime(S.active.start)}</p></div><span class="sess-go">Reprendre</span></a>` : ''}
   ${rd?.rest ? restCard(rd) : rd?.chosen ? chosenRestCard(rd) : ''}
-  ${!S.active && next && !rd?.rest && !rd?.chosen ? `<div class="card next-card">
-      <div class="kicker">PROCHAINE SÉANCE</div>
-      <h2 class="display sm">${esc(next.name)}</h2>
-      <div class="muted">${next.exercises.length} exercices · ${next.exercises.filter(e => !e.optional).reduce((a, e) => a + e.sets.length, 0)} séries</div>
-      ${rd?.today ? `<div class="okline">✔ Séance du jour faite. ${tmw?.rest ? `<b>Demain : repos imposé</b> (${esc(tmw.reasons[0])})` : `Demain : ${esc(next.name.split(' ')[0])}${tmw?.cautions.length ? ' avec prudence' : ''}.`}</div>` : ''}
+  ${!S.active && next && !rd?.rest && !rd?.chosen ? `<section class="sess">
+      <div class="sess-top"><p class="sess-k">${rd?.today ? 'Prochaine séance' : 'Séance du jour'}</p><span class="sess-meta">${next.exercises.length} exercices · ${nSets(next)} séries</span></div>
+      <h2 class="sess-name"><span>${esc(next.name.split(' — ')[0])}</span>${esc(next.name.split(' — ')[1] || '')}</h2>
+      ${rd?.today ? `<p class="okline">✓ Séance du jour faite. ${tmw?.rest ? `Demain : repos imposé (${esc(tmw.reasons[0])})` : `Demain : ${esc(next.name.split(' ')[0])}${tmw?.cautions.length ? ', avec prudence' : ''}.`}</p>` : ''}
       ${rd && !rd.today ? recovBars(rd) : ''}
-      ${rd?.cautions.length && !rd.today ? `<div class="warn">⚠️ ${rd.cautions.map(esc).join('<br>⚠️ ')}</div>` : ''}
-      <a class="btn big glow" href="#/checkin/${next.id}">Commencer la séance</a>
-      ${!rd?.today ? `<button class="btn ghost restbtn" data-a="restToday">🛌 Aujourd'hui, jour de repos</button>` : ''}
-      <details class="other"><summary>Choisir une autre séance</summary>
-        ${S.programs.map(p => `<a class="li" href="#/checkin/${p.id}">${esc(p.name)}</a>`).join('')}
-      </details>
-    </div>` : ''}
-  <div class="card">
-    <div class="row sb"><div class="kicker">TON CORPS ${cb ? 'CE CYCLE' : 'CETTE SEMAINE'}</div><a href="#/body" class="small">Détail →</a></div>
+      ${rd?.cautions.length && !rd.today ? `<p class="sess-warn">${rd.cautions.map(esc).join('<br>')}</p>` : ''}
+      ${!rd?.today ? `<a class="btn big glow" href="#/checkin/${next.id}">Commencer la séance</a>
+      <div class="sess-alt"><button data-a="restToday">Prendre un jour de repos</button><details><summary>Autre séance</summary>${S.programs.map(p => `<a class="li" href="#/checkin/${p.id}">${esc(p.name)}</a>`).join('')}</details></div>` : ''}
+    </section>` : ''}
+
+  <section class="habits">
+    <div class="sec-h"><h3>Ta journée</h3><a href="#/habits">Modifier</a></div>
+    ${list.map(x => habitRow(x, day, ctx)).join('')}
+  </section>
+
+  <section class="card cyc">
+    <div class="sec-h"><h3>${cb ? 'Volume du cycle' : 'Volume de la semaine'}</h3><a href="#/body">Détail</a></div>
     ${bodyHTML(st, null, 'mini')}
-    ${overs.length ? `<div class="warn">🔥 Volume trop élevé : ${overs.map(([m, x]) => `${MUSCLES[m]} (${fmtKg(x.v)}/${x.max})`).join(', ')}</div>` : ''}
-    <div class="kicker" style="margin-top:10px">EN RETARD SUR LA CIBLE</div>
-    ${behind.map(([m, x]) => gauge(m, x)).join('')}
-  </div>
-  ${monthlyDue(S) ? `<a class="card li-card hl" href="#/measures">📏 <b>Mensurations du mois</b><div class="muted small">10 tours à mesurer avec la méthode pour chacun, ton taux de masse grasse estimé, puis tes 3 photos (face, profil, dos).</div></a>` : ''}
-  ${last ? `<a class="card li-card" href="#/history/${last.id}"><div class="kicker">DERNIÈRE SÉANCE</div>
-    <b>${esc(last.programName)}</b><div class="muted">${fmtDT(last.start)} (${SLOTS[last.slot]}) · ${fmtDur(sessionStats(S, last).dur)} · ${sessionStats(S, last).sets} séries</div></a>` : ''}
+    ${overs.length ? `<p class="sess-warn">Volume trop élevé : ${overs.map(([m, x]) => `${MUSCLES[m]} (${fmtKg(x.v)}/${x.max})`).join(', ')}</p>` : ''}
+    ${behind.length ? `<p class="cyc-sub">À compléter dans ce cycle</p>${behind.map(([m, x]) => gauge(m, x)).join('')}` : '<p class="cyc-sub">Toutes les cibles du cycle sont atteintes.</p>'}
+  </section>
+  ${monthlyDue(S) ? `<a class="card li-card hl" href="#/measures">📏 <b>Mensurations du mois</b><div class="muted small">10 tours à mesurer, ton taux de masse grasse estimé, puis tes 3 photos (face, profil, dos).</div></a>` : ''}
+  ${last ? `<a class="card li-card lastc" href="#/history/${last.id}"><p class="sess-k">Dernière séance</p>
+    <b>${esc(last.programName)}</b><div class="muted small">${fmtDT(last.start)} · ${fmtDur(sessionStats(S, last).dur)} · ${sessionStats(S, last).sets} séries</div></a>` : ''}
   `;
 }
 const QUOTES = [
@@ -1166,6 +1218,33 @@ const move = (arr, i, d) => { const j = i + d; if (j < 0 || j >= arr.length) ret
 let shootBusy = false;
 const actions = {
   ci(el) { ui.checkin[el.dataset.k] = +el.dataset.v; render(); },
+  hbInfo(el) { const h = HABITS.find(x => x.id === el.dataset.id); if (h) info(`${h.icon} ${h.name} : ${h.why}`); },
+  hbAdd(el) {
+    const k = localDay(new Date()), d = ((S.days ||= {})[k] ||= {});
+    d[el.dataset.id] = Math.round(((+d[el.dataset.id] || 0) + +el.dataset.v) * 100) / 100; save(); render();
+  },
+  hbCheck(el) { const k = localDay(new Date()), d = ((S.days ||= {})[k] ||= {}); d[el.dataset.id] = !d[el.dataset.id]; save(); render(); },
+  hbEdit(el) {
+    const h = habitList(S).find(x => x.id === el.dataset.id); if (!h) return;
+    const k = localDay(new Date()), v = S.days?.[k]?.[h.id] || 0;
+    modal.hidden = false;
+    modal.innerHTML = `<div class="sheet"><div class="row sb"><b>${h.icon} ${h.name} aujourd'hui</b><button class="btn sm ghost" data-a="pickClose">Fermer</button></div>
+      <div class="hbe"><input id="hbval" inputmode="decimal" value="${v ? fmtKg(v) : ''}" placeholder="0"><span>${h.unit}</span></div>
+      <p class="muted small">Objectif : ${fmtN(h.goal, h.dec)} ${h.unit}. ${h.why}</p>
+      <button class="btn big" data-a="hbSet" data-id="${h.id}">Enregistrer</button></div>`;
+    setTimeout(() => modal.querySelector('#hbval')?.focus(), 50);
+  },
+  hbSet(el) { const v = num(document.getElementById('hbval').value); const k = localDay(new Date()); ((S.days ||= {})[k] ||= {})[el.dataset.id] = v === '' ? 0 : v; closePicker(); save(); render(); },
+  hbWeigh() {
+    const ws = (S.measures || []).filter(m => m.weight).sort((a, b) => new Date(b.date) - new Date(a.date));
+    modal.hidden = false;
+    modal.innerHTML = `<div class="sheet"><div class="row sb"><b>⚖️ Pesée du matin</b><button class="btn sm ghost" data-a="pickClose">Fermer</button></div>
+      <div class="stepper w"><button data-a="wStep" data-d="-0.1">−</button><input id="wday" inputmode="decimal" placeholder="${ws[0] ? fmtKg(ws[0].weight) : 'kg'}"><button data-a="wStep" data-d="0.1">+</button><span class="u">kg</span></div>
+      <p class="muted small">À jeun, après les toilettes. Les − et + partent de ta dernière pesée.</p>
+      <button class="btn big" data-a="wSave">Enregistrer</button></div>`;
+  },
+  hbNew() { const n = document.getElementById('hbnew').value.trim(); if (!n) return; (S.settings.customHabits ||= []).push({ id: 'c' + uid(), name: n, icon: '✦' }); save(); render(); },
+  hbDel(el) { S.settings.customHabits = (S.settings.customHabits || []).filter(h => h.id !== el.dataset.id); save(); render(); },
   restToday(el) {
     S.restDays ||= {}; const k = localDay(new Date());
     if (el.dataset.off) { delete S.restDays[k]; toast('Repos annulé'); }
@@ -1283,7 +1362,7 @@ const actions = {
     const ms = (S.measures ||= []);
     const t = ms.find(m => m.weight && sameDay(m.date, Date.now()));
     if (t) t.weight = v; else ms.push({ id: uid(), date: new Date().toISOString(), weight: v, waist: '', note: '' });
-    save(); toast('Poids du jour enregistré ✔'); render();
+    closePicker(); save(); toast('Poids du jour enregistré ✔'); render();
   },
   phPose(el) { ui.photoPose = el.dataset.v; ui.cmpA = ui.cmpB = null; fillPhotos(); },
   async phDel(el) { if (await ask('Supprimer cette photo ?')) { await delPhoto(el.dataset.id); fillPhotos(); } },
@@ -1783,6 +1862,8 @@ function onField(e) {
     case 'st': S.settings[key] = ['step', 'secondaryWeight', 'weekStart', 'kgButtonStep', 'height', 'maxStreak'].includes(key) ? (num(val) || (key === 'step' ? 0.25 : 0)) : val; if (!live) { save(); render(); } break;
     case 'rr': if (live) return; { const v = num(val); const [k, i] = key.split('_'); S.settings.repRange ||= { comp: [8, 10], iso: [10, 12] };
       if (v !== '' && v >= 1 && v <= 12) S.settings.repRange[k][+i] = v; else if (v > 12) toast('12 reps maximum'); const r = S.settings.repRange[k]; if (r[0] > r[1]) r.reverse(); } break;
+    case 'hb': if (live) return; { const v = num(val); ((S.settings.habits ||= {})[key] ||= {}).goal = v === '' ? undefined : v; } break;
+    case 'hbon': ((S.settings.habits ||= {})[key] ||= {}).on = val; save(); return;
     case 'tg': S.settings.targets[el.dataset.m][+key] = num(val) === '' ? 0 : num(val); break;
     case 'lib': if (key === 'q') ui.libQ = val; else if (key === 'muscle') ui.libMuscle = val; else ui.libEquip = val; renderLibList(); return;
     case 'pick': if (key === 'q') ui.pickQ = val; else ui.pickMuscle = val; renderPickList(); return;
