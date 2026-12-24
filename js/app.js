@@ -362,7 +362,7 @@ function viewSession() {
   <header class="top"><h1>${esc(A.programName.split(' — ')[0])}</h1><span class="muted small">${fmtDT(A.start)} · ${SLOTS[A.slot]}</span></header>
   ${A.backfill ? `<div class="warn">📅 Saisie d'une séance passée : ${fmtDate(A.start)}, ${fmtTime(A.start)}–${fmtTime(A.backfill.end)}. Pas de minuteur.</div>` : ''}
   ${exerciseStrip()}
-  ${!A.workStart ? `<div class="card warmcard"><div class="kicker">🔥 Échauffement en cours</div><h3>Tu as fini ton échauffement ?</h3><div class="muted small">Le chrono en haut compte pour l'instant ton échauffement : il n'entre pas dans la durée de ta séance. Quand tu es prêt, touche le bouton (sinon, ça se fera tout seul à ta première série validée).</div><button class="btn big" data-a="workGo">Oui, je commence la séance</button></div>` : ''}
+  ${!A.workStart ? `<div class="warmbar"><div><b>🔥 Échauffement</b><span>Pas encore compté dans ta séance</span></div><button class="btn sm" data-a="workGo">J'ai fini</button></div>` : ''}
   ${A.exercises.map((ex, ei) => exerciseCard(ex, ei) + (ex.superset && ei < A.exercises.length - 1 ? '<div class="sslink">⛓ SUPERSET · enchaîne sans repos</div>' : '')).join('')}
   <button class="btn ghost" data-a="addSessionEx">+ Ajouter un exercice</button>
   <div class="card"><textarea data-f="sess.note" placeholder="Note de séance">${esc(A.note || '')}</textarea></div>
@@ -393,15 +393,17 @@ function exerciseCard(ex, ei) {
     <div class="exhead" data-a="exToggle" data-ei="${ei}">
     <div class="muted small exn">Exercice ${ei + 1} sur ${total}${allDone ? ', terminé' : ''}</div>
     <div class="row sb"><div class="exttl"><b>${esc(e.name)}</b> ${ex.optional ? '<span class="tag">facultatif</span>' : ''}
-      <div class="muted small">${open ? `${muscleNames(e.primary)}${e.secondary.length ? ' · <i>' + muscleNames(e.secondary) + '</i>' : ''}` : esc(fold)}</div></div>
-      ${open ? `<button class="optbtn" data-a="exMenu" data-ei="${ei}">${ex.superset ? '⛓ ' : ''}Options ⋯</button>` : `<span class="exchev">${ex.superset ? '⛓ ' : ''}▾</span>`}</div>
+      <div class="muted small">${open ? muscleNames(e.primary) : esc(fold)}</div></div>
+      ${open ? `<button class="optbtn" data-a="exMenu" data-ei="${ei}" aria-label="Options">${ex.superset ? '⛓ ' : ''}⋯</button>` : `<span class="exchev">${ex.superset ? '⛓ ' : ''}▾</span>`}</div>
     </div>
     <div class="exbody">
-    <button class="unitog ${uni ? 'on' : ''}" data-a="exUni" data-ei="${ei}"><span class="sw"><i></i></span><span><b>${uni ? 'Unilatéral' : 'Bilatéral'}</b><small>${uni ? 'un côté puis l\'autre · charge et reps par côté' : 'les deux côtés en même temps'}</small></span></button>
+    ${(() => { const cfgOpen = ui.exCfg?.has(ex), st = setupText(S, ex);
+      return `<button class="cfgline ${cfgOpen ? 'on' : ''}" data-a="exCfg" data-ei="${ei}"><span>${EQ_ICON[eq] || ''} ${EQUIPMENT[eq]} · ${uni ? 'unilatéral' : 'bilatéral'}${st ? ` · <b>${esc(st)}</b>` : ''}</span><i>${cfgOpen ? 'Fermer' : 'Régler'}</i></button>
+      ${cfgOpen ? `<div class="cfgbox">    <button class="unitog ${uni ? 'on' : ''}" data-a="exUni" data-ei="${ei}"><span class="sw"><i></i></span><span><b>${uni ? 'Unilatéral' : 'Bilatéral'}</b><small>${uni ? 'un côté puis l\'autre · charge et reps par côté' : 'les deux côtés en même temps'}</small></span></button>
     <div class="eqrow"><span>Matériel</span>${[...new Set(['H', 'P', 'M', 'B', eq])].map(k => `<button class="eqc ${k === eq ? 'on' : ''}" data-a="exEquip" data-ei="${ei}" data-v="${k}">${EQ_ICON[k] || ''} ${EQUIPMENT[k]}</button>`).join('')}<button class="eqc more" data-a="exEquipMore" data-ei="${ei}">…</button></div>
     ${machineSetup(S, ex) ? `<button class="setupbtn ${setupText(S, ex) ? 'on' : ''}" data-a="exSetup" data-ei="${ei}"><span>${equipOf(S, ex) === 'P' ? '🔧' : '🪑'}</span><span>${setupText(S, ex) ? `<b>Réglage</b> ${esc(setupText(S, ex))}` : (equipOf(S, ex) === 'P' ? 'Noter le réglage de la poulie (hauteur, accessoire)' : 'Noter le réglage de la machine')}</span><i>✎</i></button>` : ''}
+</div>` : ''}`; })()}
     ${ex.pnote ? `<div class="pnote">📌 ${esc(ex.pnote)}</div>` : ''}
-    ${lp ? `<div class="last">${lp.other ? `Jamais fait dans cette séance · repère pris en ${esc(lp.session.programName?.split(' ')[0] || 'autre séance')} le ${fmtDate(lp.session.start)} (ordre et fatigue différents)` : `Dernière fois dans cette séance : ${fmtDate(lp.session.start)}, ${SLOTS[lp.session.slot]}`}</div>` : `<div class="last">Première fois sur cet exercice avec ce matériel (${EQUIPMENT[eq].toLowerCase()}).</div>`}
     <div class="sets">
       ${ex.sets.map((s, si) => {
         const rec = s.done ? null : recFor(ex, si);
@@ -438,7 +440,8 @@ function exerciseCard(ex, ei) {
             ${s.pr ? `<span class="pr small">🏆 Record</span>` : ''}
           </div>
           ${rec ? goalCard(rec, s, ei, si, timed, isW) : ''}
-          <div class="sx">
+          ${ui.sxOpen?.has(s) || s.note ? '' : `<button class="sxline" data-a="sxTog" data-ei="${ei}" data-si="${si}">RPE ${dec(s.rpe) || dec(s.target.rpe ?? '') || '–'} · repos ${fmtRest(+s.rest || 0)} · note <i>✎</i></button>`}
+          <div class="sx" ${ui.sxOpen?.has(s) || s.note ? '' : 'hidden'}>
             <label>RPE<input inputmode="decimal" data-f="set.rpe" data-ei="${ei}" data-si="${si}" value="${dec(s.rpe)}" placeholder="${dec(s.target.rpe ?? '')}"></label>
             <label>Repos<span class="rstep"><button data-a="restStep" data-d="-15" data-ei="${ei}" data-si="${si}">−</button><b>${fmtRest(+s.rest || 0)}</b><button data-a="restStep" data-d="15" data-ei="${ei}" data-si="${si}">+</button></span></label>
             <input class="note" data-f="set.note" data-ei="${ei}" data-si="${si}" value="${esc(s.note)}" placeholder="Note série ${label}">
@@ -446,8 +449,8 @@ function exerciseCard(ex, ei) {
         </div></div>`;
       }).join('')}
     </div>
-    <div class="row"><button class="btn sm ghost" data-a="addSet" data-ei="${ei}">+ Série</button><button class="btn sm ghost" data-a="delSet" data-ei="${ei}">− Série</button></div>
-    <textarea class="small" data-f="ex.note" data-ei="${ei}" placeholder="Note exercice">${esc(ex.note)}</textarea>
+    <div class="exfoot"><button data-a="addSet" data-ei="${ei}">+ Série</button><button data-a="delSet" data-ei="${ei}">− Série</button><button data-a="exNoteTog" data-ei="${ei}">${ex.note ? '✎ Note' : '+ Note'}</button></div>
+    ${ex.note || ui.exNote?.has(ex) ? `<textarea class="small" data-f="ex.note" data-ei="${ei}" placeholder="Note exercice">${esc(ex.note)}</textarea>` : ''}
     </div>
   </div>`;
 }
@@ -468,12 +471,12 @@ function goalCard(rec, s, ei, si, timed, isW) {
   else { badge = '= on consolide'; cls = 'eq'; }
   const reps = rec.repsTxt && rec.repsTxt !== String(rec.reps) ? rec.repsTxt : rec.reps;
   const applied = (rec.kg == null || num(s.kg) === rec.kg) && String(s.reps) === String(rec.reps) && s.reps !== '';
+  const sub = isW ? '' : ref ? `${rec.other ? 'Repère en ' + esc(rec.other) : 'Dernière fois'} ${fmtKg(ref.kg)} × ${ref.reps}` : `Cible ${s.target.repsMin}-${s.target.repsMax} ${u}`;
   return `<div class="goal ${cls} ${applied ? 'applied' : ''}">
-    <div class="g-top"><span class="g-k">🎯 Objectif${isW ? '' : ` série ${si + 1 - S.active.exercises[ei].sets.slice(0, si).filter(x => x.type === 'warmup').length}`}</span><span class="g-b">${badge}</span></div>
-    <div class="g-main">${rec.kg != null ? `<b>${fmtKg(rec.kg)}</b><small>kg</small><i>×</i>` : ''}<b>${reps}</b><small>${rec.repsTxt === 'max' ? '' : u}</small>${rec.kg == null && !isW ? '<em>charge à trouver</em>' : ''}</div>
-    <div class="g-why">${esc(rec.why)}</div>
-    <div class="g-last">${isW ? '' : `Cible du programme <b>${s.kind === 'drop' ? 'dégressive' : s.kind === 'rp' ? 'rest-pause' : `${s.target.repsMin}-${s.target.repsMax} ${u}`}</b> · RPE ${fmtKg(s.target.rpe)}`}${ref ? `${isW ? '' : '<br>'}${rec.other ? `Repère en ${esc(rec.other)}` : 'Dernière fois'} <b>${fmtKg(ref.kg)} × ${ref.reps}</b>${ref.rpe !== '' && ref.rpe != null ? ` @${fmtKg(ref.rpe)}` : ''}` : ''}</div>
-    <button class="g-go" data-a="applyRec" data-ei="${ei}" data-si="${si}">${applied ? '✓ Objectif chargé' : 'Viser cet objectif'}</button>
+    <div class="g-top"><span class="g-k">Objectif</span><span class="g-b">${badge}</span></div>
+    <div class="g-row"><div class="g-main">${rec.kg != null ? `<b>${fmtKg(rec.kg)}</b><small>kg</small><i>×</i>` : ''}<b>${reps}</b><small>${rec.repsTxt === 'max' ? '' : u}</small>${rec.kg == null && !isW ? '<em>charge à trouver</em>' : ''}</div>
+    <button class="g-go" data-a="applyRec" data-ei="${ei}" data-si="${si}">${applied ? '✓' : 'Viser'}</button></div>
+    <div class="g-sub">${sub}<button class="g-why-btn" data-a="goalWhy" data-ei="${ei}" data-si="${si}">Pourquoi ?</button></div>
   </div>`;
 }
 
@@ -1615,6 +1618,14 @@ const actions = {
     save(); actions.chronoMenu(); const c = document.getElementById('elapsed'); if (c) c.textContent = chronoText(A);
   },
   warmReset() { S.active.workStart = S.active.start; save(); closePicker(); render(); },
+  exCfg(el) { const ex = S.active.exercises[+el.dataset.ei]; ui.exCfg ||= new WeakSet(); ui.exCfg.has(ex) ? ui.exCfg.delete(ex) : ui.exCfg.add(ex); render(); },
+  sxTog(el) { const s = S.active.exercises[+el.dataset.ei].sets[+el.dataset.si]; (ui.sxOpen ||= new WeakSet()).add(s); render(); },
+  exNoteTog(el) { const ex = S.active.exercises[+el.dataset.ei]; (ui.exNote ||= new WeakSet()).add(ex); render(); setTimeout(() => document.querySelector(`[data-f="ex.note"][data-ei="${el.dataset.ei}"]`)?.focus(), 50); },
+  goalWhy(el) {
+    const ei = +el.dataset.ei, si = +el.dataset.si, ex = S.active.exercises[ei], s = ex.sets[si], rec = recFor(ex, si);
+    if (!rec) return; const e = findExercise(S, ex.exId), u = e.mode === 'time' ? 's' : 'reps', ref = rec.ref;
+    info(`${rec.why}${s.type === 'warmup' ? '' : `\n\nCible du programme : ${s.target.repsMin}-${s.target.repsMax} ${u}, RPE ${fmtKg(s.target.rpe)}.`}${ref ? `\n${rec.other ? 'Repère en ' + rec.other : 'Dernière fois dans cette séance'} : ${fmtKg(ref.kg)} kg × ${ref.reps}${ref.rpe !== '' && ref.rpe != null ? ' @' + fmtKg(ref.rpe) : ''}.` : ''}`);
+  },
   exMenu(el) {
     const ei = +el.dataset.ei, ex = S.active.exercises[ei], n = S.active.exercises.length;
     const next = S.active.exercises[ei + 1];

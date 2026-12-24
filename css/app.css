@@ -974,3 +974,39 @@ h1, h2, h3, .display, .day-big, .g-main b, .tdy-hello, .sess-name { font-variant
 .stats4 span, .dstats span { line-height: 1.25; }
 #bigtimer .clock, #timer .t, .strip .chrono b { font-variant-numeric: lining-nums tabular-nums; font-feature-settings: "lnum" 1, "tnum" 1; }
 .g-main b { white-space: nowrap; }
+
+/* Séance épurée (v1.2) */
+.warmbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px; margin: 0 0 12px; border-radius: 4px; background: #f1e9d8; }
+.warmbar b { display: block; font-size: 14.5px; } .warmbar span { font-size: 12.5px; color: #7a6a4c; }
+.warmbar .btn { flex: none; }
+.card.ex { padding: 14px 14px 10px; }
+.card.ex .exn { font-size: 12px; margin-bottom: 2px; }
+.card.ex .exttl b { font-size: 17px; line-height: 1.25; }
+.optbtn { width: 36px; height: 36px; min-width: 36px; padding: 0 !important; border-radius: 50% !important; font-size: 18px !important; display: grid; place-items: center; background: transparent !important; border: 1px solid var(--line) !important; color: var(--txt) !important; }
+.cfgline { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; margin: 8px 0 4px; padding: 7px 0; background: none; border: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font: inherit; font-size: 13px; color: var(--mut); text-align: left; }
+.cfgline span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cfgline b { color: var(--txt); font-weight: 600; }
+.cfgline i { font-style: normal; color: var(--acc2); font-weight: 700; flex: none; }
+.cfgbox { padding: 6px 0 8px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.cfgbox .unitog, .cfgbox .setupbtn { margin: 6px 0; }
+.sinfo:empty { display: none; }
+.sinfo { margin-top: 4px; }
+.goal { padding: 10px 12px !important; margin: 8px 0 4px 28px !important; }
+.goal .g-top { margin: 0; }
+.goal .g-k { font-size: 12px; color: var(--mut); font-weight: 600; }
+.goal .g-b { font-size: 11.5px; padding: 2px 8px; }
+.g-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.goal .g-main { margin: 2px 0 0 !important; display: flex; align-items: baseline; gap: 3px; flex-wrap: nowrap; min-width: 0; }
+.goal .g-main b { font-size: 30px; line-height: 1.05; }
+.goal .g-main small { font-size: 12.5px; margin-right: 3px; }
+.goal .g-main i { font-size: 18px; margin: 0 4px; font-style: normal; }
+.goal .g-go { flex: none; width: auto !important; margin: 0 !important; padding: 8px 16px !important; font-size: 14px !important; border-radius: 99px !important; }
+.goal.applied .g-go { background: var(--ok) !important; color: #fff !important; padding: 8px 14px !important; }
+.g-sub { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12.5px; color: var(--mut); margin-top: 4px; }
+.g-why-btn { background: none; border: 0; padding: 0; font: inherit; font-size: 12.5px; color: var(--acc2); font-weight: 600; flex: none; }
+.sxline { display: block; margin: 6px 0 0 28px; padding: 2px 0; background: none; border: 0; font: inherit; font-size: 12.5px; color: var(--mut); }
+.sxline i { font-style: normal; color: var(--acc2); }
+.sx[hidden] { display: none; }
+.exfoot { display: flex; gap: 18px; margin: 8px 0 2px; padding-top: 8px; border-top: 1px solid var(--line); }
+.exfoot button { background: none; border: 0; padding: 4px 0; font: inherit; font-size: 14px; font-weight: 600; color: var(--acc2); }
+.card.ex textarea { margin-top: 6px; }
