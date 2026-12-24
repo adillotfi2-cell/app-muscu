@@ -160,8 +160,8 @@ function habitRow(h, day, ctx) {
 function weekRings() {
   const [ws] = weekBounds(S, 0), today = localDay(new Date());
   return `<div class="wk">${[...Array(7)].map((_, i) => { const d = new Date(ws); d.setDate(d.getDate() + i); const k = localDay(d), fut = k > today;
-    const sc = fut ? { p: 0 } : dayScore(S, k, homeCtx(k)), c = homeCtx(k);
-    return `<div class="wk-d ${k === today ? 'today' : ''} ${fut ? 'fut' : ''}">${ringSVG(sc.p, 34, 4, 'mini')}<i>${c.trained ? '●' : c.rest ? '–' : ''}</i><span>${d.toLocaleDateString('fr-FR', { weekday: 'narrow' })}</span></div>`; }).join('')}</div>`;
+    const c = homeCtx(k), sc = fut ? { p: 0 } : dayScore(S, k, c), lv = fut || !sc.p ? 0 : sc.p >= 1 ? 3 : sc.p >= .5 ? 2 : 1;
+    return `<div class="wk-d p${lv} ${k === today ? 'today' : ''} ${fut ? 'fut' : ''}"><span>${d.toLocaleDateString('fr-FR', { weekday: 'narrow' })}</span><b>${d.getDate()}</b><i class="${c.trained ? 't' : c.rest ? 'r' : ''}"></i></div>`; }).join('')}</div>`;
 }
 function viewHome() {
   const next = nextProgram(S);
@@ -188,13 +188,12 @@ function viewHome() {
     <a class="tdy-gear" href="#/settings" aria-label="Réglages"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a>
   </header>
 
-  <section class="day">
-    <div class="day-ring">${ringSVG(sc.p, 116, 10)}<div class="day-c"><b>${sc.done}<small>/${sc.total}</small></b><span>${sc.done === sc.total && sc.total ? 'journée complète' : 'objectifs'}</span></div></div>
-    <div class="day-side">
-      <p class="day-msg">${sc.done === sc.total && sc.total ? 'Tout est fait. Le marbre se sculpte comme ça, jour après jour.' : left === 1 ? 'Plus qu\'un objectif pour boucler ta journée.' : `${left} objectifs restants aujourd'hui.`}</p>
-    </div>
-    ${weekRings()}
+  <section class="dayhero"><div class="day-art"></div>
+    <div class="day-txt"><div class="day-big">${sc.done}<small>/${sc.total}</small></div>
+    <p class="day-lb">${sc.done === sc.total && sc.total ? 'Journée complète. Le marbre se sculpte comme ça.' : left === 1 ? 'Plus qu\'un objectif pour boucler ta journée.' : `objectifs du jour accomplis · ${left} restants`}</p>
+    <div class="day-gl"><b style="width:${Math.round(sc.p * 100)}%"></b></div></div>
   </section>
+  ${weekRings()}
 
   ${ios && !isStandalone() ? `<div class="card info">📲 Pour installer l'app : bouton <b>Partager</b> de Safari, puis <b>Sur l'écran d'accueil</b>.</div>` : ''}
   ${S.active ? `<a class="sess live" href="#/session"><div><p class="sess-k">Séance en cours</p><h2>${esc(S.active.programName)}</h2><p class="muted small">Commencée à ${fmtTime(S.active.start)}</p></div><span class="sess-go">Reprendre</span></a>` : ''}
@@ -363,7 +362,7 @@ function viewSession() {
   <header class="top"><h1>${esc(A.programName.split(' — ')[0])}</h1><span class="muted small">${fmtDT(A.start)} · ${SLOTS[A.slot]}</span></header>
   ${A.backfill ? `<div class="warn">📅 Saisie d'une séance passée : ${fmtDate(A.start)}, ${fmtTime(A.start)}–${fmtTime(A.backfill.end)}. Pas de minuteur.</div>` : ''}
   ${exerciseStrip()}
-  ${!A.workStart ? `<div class="card warmcard"><div class="kicker">🔥 ÉCHAUFFEMENT EN COURS</div><h3>Tu as fini ton échauffement ?</h3><div class="muted small">Le chrono en haut compte pour l'instant ton échauffement : il n'entre pas dans la durée de ta séance. Quand tu es prêt, touche le bouton (sinon, ça se fera tout seul à ta première série validée).</div><button class="btn big" data-a="workGo">Oui, je commence la séance</button></div>` : ''}
+  ${!A.workStart ? `<div class="card warmcard"><div class="kicker">🔥 Échauffement en cours</div><h3>Tu as fini ton échauffement ?</h3><div class="muted small">Le chrono en haut compte pour l'instant ton échauffement : il n'entre pas dans la durée de ta séance. Quand tu es prêt, touche le bouton (sinon, ça se fera tout seul à ta première série validée).</div><button class="btn big" data-a="workGo">Oui, je commence la séance</button></div>` : ''}
   ${A.exercises.map((ex, ei) => exerciseCard(ex, ei) + (ex.superset && ei < A.exercises.length - 1 ? '<div class="sslink">⛓ SUPERSET · enchaîne sans repos</div>' : '')).join('')}
   <button class="btn ghost" data-a="addSessionEx">+ Ajouter un exercice</button>
   <div class="card"><textarea data-f="sess.note" placeholder="Note de séance">${esc(A.note || '')}</textarea></div>
@@ -392,7 +391,7 @@ function exerciseCard(ex, ei) {
   const fold = wd.length ? `✔ ${wd.length}/${works.length} · ${wd.map(x => `${fmtKg(x.kg)}×${x.reps}`).join(', ')}` : `${works.length} série${works.length > 1 ? 's' : ''}${t0 && t0.repsMin != null ? ` · ${t0.repsMin}-${t0.repsMax} ${e.mode === 'time' ? 's' : 'reps'}` : ''}`;
   return `<div class="card ex ${allDone ? 'complete' : ''} ${open ? 'open' : 'closed'}" id="ex${ei}" data-ei="${ei}">
     <div class="exhead" data-a="exToggle" data-ei="${ei}">
-    <div class="muted small exn">EXERCICE ${ei + 1}/${total}${allDone ? ' · TERMINÉ' : ''}</div>
+    <div class="muted small exn">Exercice ${ei + 1} sur ${total}${allDone ? ', terminé' : ''}</div>
     <div class="row sb"><div class="exttl"><b>${esc(e.name)}</b> ${ex.optional ? '<span class="tag">facultatif</span>' : ''}
       <div class="muted small">${open ? `${muscleNames(e.primary)}${e.secondary.length ? ' · <i>' + muscleNames(e.secondary) + '</i>' : ''}` : esc(fold)}</div></div>
       ${open ? `<button class="optbtn" data-a="exMenu" data-ei="${ei}">${ex.superset ? '⛓ ' : ''}Options ⋯</button>` : `<span class="exchev">${ex.superset ? '⛓ ' : ''}▾</span>`}</div>
@@ -470,7 +469,7 @@ function goalCard(rec, s, ei, si, timed, isW) {
   const reps = rec.repsTxt && rec.repsTxt !== String(rec.reps) ? rec.repsTxt : rec.reps;
   const applied = (rec.kg == null || num(s.kg) === rec.kg) && String(s.reps) === String(rec.reps) && s.reps !== '';
   return `<div class="goal ${cls} ${applied ? 'applied' : ''}">
-    <div class="g-top"><span class="g-k">🎯 OBJECTIF${isW ? '' : ` SÉRIE ${si + 1 - S.active.exercises[ei].sets.slice(0, si).filter(x => x.type === 'warmup').length}`}</span><span class="g-b">${badge}</span></div>
+    <div class="g-top"><span class="g-k">🎯 Objectif${isW ? '' : ` série ${si + 1 - S.active.exercises[ei].sets.slice(0, si).filter(x => x.type === 'warmup').length}`}</span><span class="g-b">${badge}</span></div>
     <div class="g-main">${rec.kg != null ? `<b>${fmtKg(rec.kg)}</b><small>kg</small><i>×</i>` : ''}<b>${reps}</b><small>${rec.repsTxt === 'max' ? '' : u}</small>${rec.kg == null && !isW ? '<em>charge à trouver</em>' : ''}</div>
     <div class="g-why">${esc(rec.why)}</div>
     <div class="g-last">${isW ? '' : `Cible du programme <b>${s.kind === 'drop' ? 'dégressive' : s.kind === 'rp' ? 'rest-pause' : `${s.target.repsMin}-${s.target.repsMax} ${u}`}</b> · RPE ${fmtKg(s.target.rpe)}`}${ref ? `${isW ? '' : '<br>'}${rec.other ? `Repère en ${esc(rec.other)}` : 'Dernière fois'} <b>${fmtKg(ref.kg)} × ${ref.reps}</b>${ref.rpe !== '' && ref.rpe != null ? ` @${fmtKg(ref.rpe)}` : ''}` : ''}</div>
