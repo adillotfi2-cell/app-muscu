@@ -7,7 +7,7 @@ import { computeTrophies, trophyLevels, weekStreak, TIERS } from './trophies.js'
 import { lineChart, radarChart } from './charts.js';
 import {
   SLOTS, CHECKIN, ciPct, fmtCi, slotOf, fmtKg, fmtDate, fmtTime, fmtDT, fmtDur, fmtRest, checkinScore, doneWork,
-  finishedSessions, weekBounds, cycleBounds, volume, muscleState, statusOf, nextProgram, recoveryWarnings,
+  finishedSessions, weekBounds, cycleBounds, readiness, BIG_MUSCLES, volume, muscleState, statusOf, nextProgram, recoveryWarnings,
   lastPerf, recommend, isUni, equipOf, warmupRec, sessionStats, recapText, e1rm, CARDIO, cardioText, defaultTarget, machineSetup, setupText, SETUP_LABEL, CABLE_ACC,
 } from './logic.js';
 
@@ -62,10 +62,44 @@ function tabOf(r) {
 }
 window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
 
+// ------------------------------------------------------------------ Récupération
+function recovBars(rd) {
+  const ms = rd.nextMuscles.slice().sort((a, b) => rd.rec[a] - rd.rec[b]);
+  if (!ms.length) return '';
+  return `<div class="recov">${ms.map(m => { const v = rd.rec[m], c = v >= 80 ? 'ok' : v >= (BIG_MUSCLES.includes(m) ? 60 : 50) ? 'mid' : 'low';
+    return `<div class="rv ${c}"><span>${MUSCLES[m]}</span><i><b style="width:${v}%"></b></i><em>${v} %</em></div>`; }).join('')}</div>`;
+}
+function etaText(d) {
+  if (!d) return 'dès que tu te sens frais';
+  const now = new Date(), t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - t0) / 864e5);
+  const part = d.getHours() < 12 ? 'matin' : d.getHours() < 18 ? 'après-midi' : 'soir';
+  return days <= 0 ? `ce ${part} (vers ${fmtTime(d)})` : days === 1 ? `demain ${part}` : `${d.toLocaleDateString('fr-FR', { weekday: 'long' })} ${part}`;
+}
+function restCard(rd) {
+  return `<div class="card restcard">
+    <div class="rc-ico">🛌</div>
+    <div class="kicker">AUJOURD'HUI</div>
+    <h2 class="display sm">Jour de repos</h2>
+    <p class="rc-sub">Le muscle se construit pendant la récupération, pas pendant la séance.</p>
+    <div class="rc-why">${rd.reasons.map(r => `<div>• ${esc(r)}</div>`).join('')}</div>
+    <div class="rc-next"><span>Prochaine séance</span><b>${esc(rd.next.name)}</b><small>Possible ${etaText(rd.eta)}. La rotation ne bouge pas.</small></div>
+    ${recovBars(rd)}
+    <div class="rc-tips"><b>Pour récupérer au mieux</b>
+      <div>🚶 20 à 40 min de cardio léger (marche inclinée, vélo tranquille) : ça aide la recomposition sans gêner la récupération.</div>
+      <div>😴 7 à 9 h de sommeil : c'est là que la récupération se fait.</div>
+      <div>🍗 Protéines comme un jour d'entraînement (environ 1,6 à 2,2 g par kg).</div>
+    </div>
+    <button class="btn ghost sm rc-force" data-a="restForce" data-id="${rd.next.id}">M'entraîner quand même</button>
+  </div>`;
+}
+
 // ------------------------------------------------------------------ Accueil
 function viewHome() {
   const next = nextProgram(S);
-  const warn = recoveryWarnings(S, next);
+  const rd = !S.active && next && S.settings.restRule !== false ? readiness(S) : null;
+  const tmw = rd?.today ? readiness(S, (() => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(8, 0, 0, 0); return d; })()) : null;
+  if (rd?.rest) { S.restLog ||= {}; const k = new Date().toISOString().slice(0, 10); if (!S.restLog[k]) { S.restLog[k] = rd.reasons; save(); } }
   const [ws, we] = weekBounds(S, 0);
   const cb = cycleBounds(S, 0);
   const st = muscleState(S, volume(S, ...(cb || [ws, we])).vol);
@@ -95,11 +129,14 @@ function viewHome() {
   ${weightCard()}
   ${ios && !isStandalone() ? `<div class="card info">📲 Pour installer l'app : bouton <b>Partager</b> de Safari → <b>Sur l'écran d'accueil</b>.</div>` : ''}
   ${S.active ? `<div class="card hl"><div class="row sb"><div><b>Séance en cours</b><div class="muted">${esc(S.active.programName)} · commencée le ${fmtDT(S.active.start)}</div></div><a class="btn" href="#/session">Reprendre</a></div></div>` : ''}
-  ${!S.active && next ? `<div class="card next-card">
+  ${rd?.rest ? restCard(rd) : ''}
+  ${!S.active && next && !rd?.rest ? `<div class="card next-card">
       <div class="kicker">PROCHAINE SÉANCE</div>
       <h2 class="display sm">${esc(next.name)}</h2>
       <div class="muted">${next.exercises.length} exercices · ${next.exercises.filter(e => !e.optional).reduce((a, e) => a + e.sets.length, 0)} séries</div>
-      ${warn.length ? `<div class="warn">⚠️ Moins de 48 h de récupération : ${warn.map(esc).join(' · ')}</div>` : ''}
+      ${rd?.today ? `<div class="okline">✔ Séance du jour faite. ${tmw?.rest ? `<b>Demain : repos imposé</b> (${esc(tmw.reasons[0])})` : `Demain : ${esc(next.name.split(' ')[0])}${tmw?.cautions.length ? ' avec prudence' : ''}.`}</div>` : ''}
+      ${rd && !rd.today ? recovBars(rd) : ''}
+      ${rd?.cautions.length && !rd.today ? `<div class="warn">⚠️ ${rd.cautions.map(esc).join('<br>⚠️ ')}</div>` : ''}
       <a class="btn big glow" href="#/checkin/${next.id}">Commencer la séance</a>
       <details class="other"><summary>Choisir une autre séance</summary>
         ${S.programs.map(p => `<a class="li" href="#/checkin/${p.id}">${esc(p.name)}</a>`).join('')}
@@ -1059,6 +1096,8 @@ function viewSettings() {
     <label>Ta taille (cm) — pour la masse grasse<input inputmode="decimal" data-f="st.height" value="${st.height || ''}" placeholder="ex. 178"></label>
     <label>Début de semaine<select data-f="st.weekStart"><option value="1" ${st.weekStart == 1 ? 'selected' : ''}>Lundi</option><option value="0" ${st.weekStart == 0 ? 'selected' : ''}>Dimanche</option></select></label>
     <label class="chk"><input type="checkbox" data-f="st.autoWarmup" ${st.autoWarmup ? 'checked' : ''}> Ajouter une série d'échauffement à chaque exercice</label>
+    <label class="chk"><input type="checkbox" data-f="st.restRule" ${st.restRule !== false ? 'checked' : ''}> Imposer les jours de repos (muscles pas récupérés, trop de jours d'affilée, perfs en baisse)</label>
+    <label>Jours d'entraînement d'affilée maximum<input inputmode="numeric" data-f="st.maxStreak" value="${st.maxStreak || 6}"></label>
     <label class="chk"><input type="checkbox" data-f="st.wakeLock" ${st.wakeLock ? 'checked' : ''}> Garder l'écran allumé pendant la séance</label>
   </div>
   <div class="card"><b>Fourchettes de répétitions</b>
@@ -1107,6 +1146,11 @@ const move = (arr, i, d) => { const j = i + d; if (j < 0 || j >= arr.length) ret
 let shootBusy = false;
 const actions = {
   ci(el) { ui.checkin[el.dataset.k] = +el.dataset.v; render(); },
+  async restForce(el) {
+    const rd = readiness(S);
+    if (!await ask({ title: 'Forcer la séance ?', html: `<p>L'app conseille le repos aujourd'hui :</p>${rd.reasons.map(r => `<p class="muted small">• ${esc(r)}</p>`).join('')}<p>Ce sera noté dans le récap pour Claude.</p>`, ok: 'M\'entraîner quand même', cancel: 'Rester au repos', danger: true, icon: '🛌' })) return;
+    ui.restForced = rd.reasons; go('#/checkin/' + el.dataset.id);
+  },
   startSession(el) {
     const p = prog(el.dataset.id);
     let now = new Date(), backfill = null;
@@ -1118,9 +1162,10 @@ const actions = {
     }
     S.active = {
       id: uid(), programId: p.id, programName: p.name, start: now.toISOString(), slot: slotOf(now),
-      checkin: { ...ui.checkin }, note: '', exercises: p.exercises.map(sessionExercise), timer: null, backfill, workStart: backfill ? now.toISOString() : null,
+      checkin: { ...ui.checkin }, note: '', ...(ui.restForced ? { restForced: ui.restForced } : {}), exercises: p.exercises.map(sessionExercise), timer: null, backfill, workStart: backfill ? now.toISOString() : null,
     };
     ui.checkin = {}; ui.backfill = null;
+    ui.restForced = null;
     save(); if (!backfill) keepAwake(); go('#/session');
   },
   validate(el) {
@@ -1704,7 +1749,7 @@ function onField(e) {
     case 'p': prog(el.dataset.pid)[key] = val; break;
     case 'pe': prog(el.dataset.pid).exercises[+el.dataset.ei][key] = val; break;
     case 'ps': { const s = prog(el.dataset.pid).exercises[+el.dataset.ei].sets[+el.dataset.si]; s[key] = key === 'note' ? val : (num(val) === '' ? s[key] : num(val)); break; }
-    case 'st': S.settings[key] = ['step', 'secondaryWeight', 'weekStart', 'kgButtonStep', 'height'].includes(key) ? (num(val) || (key === 'step' ? 0.25 : 0)) : val; if (!live) { save(); render(); } break;
+    case 'st': S.settings[key] = ['step', 'secondaryWeight', 'weekStart', 'kgButtonStep', 'height', 'maxStreak'].includes(key) ? (num(val) || (key === 'step' ? 0.25 : 0)) : val; if (!live) { save(); render(); } break;
     case 'rr': if (live) return; { const v = num(val); const [k, i] = key.split('_'); S.settings.repRange ||= { comp: [8, 10], iso: [10, 12] };
       if (v !== '' && v >= 1 && v <= 12) S.settings.repRange[k][+i] = v; else if (v > 12) toast('12 reps maximum'); const r = S.settings.repRange[k]; if (r[0] > r[1]) r.reverse(); } break;
     case 'tg': S.settings.targets[el.dataset.m][+key] = num(val) === '' ? 0 : num(val); break;

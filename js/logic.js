@@ -319,6 +319,18 @@ export function recapText(S, from, to, label) {
   }
 
 
+  // Repos et récupération
+  { const days = Object.entries(S.restLog || {}).filter(([d]) => new Date(d) >= new Date(from.toDateString()) && new Date(d) < to);
+    const forced = sessions.filter(x => x.restForced);
+    const trained = new Set(sessions.map(x => new Date(x.start).toDateString()));
+    const nDays = Math.max(1, Math.round((Math.min(+to, Date.now()) - from) / 864e5));
+    L.push('', '== REPOS ET RÉCUPÉRATION ==',
+      `Jours avec séance : ${trained.size} sur ${nDays} · jours off : ${Math.max(0, nDays - trained.size)} · série max d'affilée autorisée : ${S.settings.maxStreak || 6} jours`,
+      'Règles de l\'app : repos imposé si les muscles de la prochaine séance ne sont pas récupérés (modèle ~72 h gros muscles, ~48 h moyens, ~36 h petits, ajusté au nombre de séries et au RPE), trop de jours d\'affilée, fatigue générale ou perfs en baisse deux séances de suite (même séance).');
+    for (const [d, r] of days) L.push(`Repos imposé le ${new Date(d).toLocaleDateString('fr-FR')}${trained.has(new Date(d).toDateString()) ? ' (séance faite quand même)' : ' (respecté)'} : ${r.join(' ')}`);
+    for (const x of forced) L.push(`Séance forcée malgré le repos conseillé : ${new Date(x.start).toLocaleDateString('fr-FR')} (${x.programName.split(' ')[0]})`);
+  }
+
   // Par créneau
   L.push('', '== PAR CRÉNEAU HORAIRE ==');
   const perfIdx = performanceIndex(S, sessions);
@@ -472,3 +484,106 @@ function performanceIndex(S, sessions) {
 }
 
 export { EQUIPMENT };
+
+// ------------------------------------------------------------------ Récupération et jours de repos
+// Temps de récupération de base (h) après une séance proche de l'échec : ~72 h pour les gros groupes,
+// ~48 h pour les moyens, ~36 h pour les petits (récupération de la force et des dommages musculaires).
+const REC_T = { dos: 72, pecs: 72, quadri: 72, ischios: 72, fessiers: 72, lombaires: 72, delt_ant: 48, delt_lat: 48, delt_post: 48,
+  biceps: 48, triceps: 48, trapezes: 48, adducteurs: 48, abducteurs: 48, avbras: 36, mollets: 36, abdos: 36, obliques: 36 };
+export const BIG_MUSCLES = ['dos', 'pecs', 'quadri', 'ischios', 'fessiers'];
+
+// Fatigue de chaque muscle à l'instant t (0 = frais, 1 = épuisé), d'après les séances des 4 derniers jours
+export function fatigueAt(S, t = Date.now()) {
+  const f = {}; for (const m in MUSCLES) f[m] = 0;
+  for (const s of S.sessions) {
+    if (!s.end) continue;
+    const h = (t - new Date(s.end)) / 3600e3;
+    if (h < 0 || h > 110) continue;
+    const load = {}, rpes = [];
+    for (const ex of s.exercises) {
+      const w = doneWork(ex); if (!w.length) continue;
+      w.forEach(x => { if (x.rpe !== '' && x.rpe != null) rpes.push(+x.rpe); });
+      const e = findExercise(S, ex.exId);
+      e.primary.forEach(m => load[m] = (load[m] || 0) + w.length);
+      e.secondary.forEach(m => load[m] = (load[m] || 0) + w.length * 0.5);
+    }
+    const hard = rpes.length && avg(rpes) >= 9 ? 1.15 : 1;
+    for (const m in load) {
+      const x = Math.min(1, load[m] / 6);
+      const T = (REC_T[m] || 48) * (0.7 + 0.3 * x) * hard;
+      f[m] += x * Math.max(0, 1 - h / T);
+    }
+  }
+  for (const m in f) f[m] = Math.min(1, f[m]);
+  return f;
+}
+const recOf = f => { const r = {}; for (const m in f) r[m] = Math.round(100 * (1 - f[m])); return r; };
+const progMuscles = (S, p) => [...new Set((p?.exercises || []).filter(e => !e.optional && !e.noVolume).flatMap(e => findExercise(S, e.exId).primary))];
+const dayKey = d => { const x = new Date(d); return `${x.getFullYear()}-${x.getMonth()}-${x.getDate()}`; };
+
+// Jours d'entraînement d'affilée (jusqu'à aujourd'hui ou hier)
+export function trainingStreak(S, now = new Date()) {
+  const days = new Set(finishedSessions(S).map(s => dayKey(s.start)));
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (!days.has(dayKey(d))) d.setDate(d.getDate() - 1);
+  let n = 0; while (days.has(dayKey(d))) { n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+
+// Perf d'une séance comparée à la fois précédente de la MÊME séance (1RM estimé, exercice par exercice)
+function samePerf(S, s) {
+  const prev = finishedSessions(S).find(x => x.programId === s.programId && new Date(x.start) < new Date(s.start));
+  if (!prev) return null;
+  const r = [];
+  for (const ex of s.exercises) {
+    const a = doneWork(ex), pe = prev.exercises.find(e => e.exId === ex.exId), b = pe ? doneWork(pe) : [];
+    if (!a.length || !b.length) continue;
+    const ea = Math.max(...a.map(x => e1rm(+x.kg, +x.reps))), eb = Math.max(...b.map(x => e1rm(+x.kg, +x.reps)));
+    if (ea && eb) r.push(ea / eb);
+  }
+  return r.length >= 2 ? avg(r) : null;
+}
+
+// Décision du jour : repos imposé, prudence ou feu vert
+export function readiness(S, now = new Date()) {
+  const next = nextProgram(S);
+  const f = fatigueAt(S, +now), rec = recOf(f);
+  const nm = progMuscles(S, next);
+  const maxDays = S.settings.maxStreak || 6;
+  const streak = trainingStreak(S, now);
+  const today = finishedSessions(S).some(s => dayKey(s.start) === dayKey(now));
+  const reasons = [], cautions = [];
+  // 1) muscles de la prochaine séance pas récupérés
+  // gros muscle sous 60 %, ou 2 petits/moyens sous 50 %, ou un seul sous 35 %
+  const bigT = nm.filter(m => BIG_MUSCLES.includes(m) && rec[m] < 60), smallT = nm.filter(m => !BIG_MUSCLES.includes(m) && rec[m] < 50);
+  const tired = (bigT.length || smallT.length >= 2 || smallT.some(m => rec[m] < 35) ? [...bigT, ...smallT] : []).sort((a, b) => rec[a] - rec[b]);
+  if (tired.length) reasons.push(`Muscles de ${next.name.split(' ')[0]} pas encore récupérés : ${tired.map(m => `${MUSCLES[m]} ${rec[m]} %`).join(', ')}.`);
+  // 2) trop de jours d'affilée
+  if (streak >= maxDays) reasons.push(`${streak} jours d'entraînement d'affilée : au moins 1 jour off par semaine limite la fatigue accumulée et le risque de blessure.`);
+  // 3) fatigue générale : la plupart des muscles travaillés récemment sont fatigués
+  // tout le corps (muscles avec une cible de volume) : si presque tout est fatigué, aucune séance ne tombe sur des muscles frais
+  const body = Object.keys(MUSCLES).filter(m => (S.settings.targets[m]?.[0] || 0) > 0);
+  const low = body.filter(m => rec[m] < 70);
+  if (body.length >= 6 && low.length / body.length >= 0.75) reasons.push(`Fatigue générale : ${low.length} muscles sur ${body.length} sont sous 70 % de récupération, tout le corps a besoin de souffler.`);
+  // 4) baisse de perf deux séances de suite (comparée à la même séance)
+  const fin = finishedSessions(S);
+  const p1 = fin[0] && samePerf(S, fin[0]), p2 = fin[1] && samePerf(S, fin[1]);
+  if (p1 != null && p2 != null && p1 < 0.97 && p2 < 0.97) reasons.push(`Perfs en baisse deux séances de suite (${Math.round((p2 - 1) * 100)} % puis ${Math.round((p1 - 1) * 100)} % par rapport à la fois d'avant) : signe de fatigue accumulée.`);
+  // prudence (sans imposer)
+  const ci = checkinScore(fin[0]?.checkin);
+  const soon = nm.filter(m => rec[m] < 80 && !tired.includes(m));
+  if (soon.length) cautions.push(`Récupération partielle : ${soon.map(m => `${MUSCLES[m]} ${rec[m]} %`).join(', ')}. Échauffe-toi bien et reste à RPE 8.`);
+  if (ci != null && ci <= 2 && streak >= 3) cautions.push('Forme basse au dernier check-in après plusieurs jours d\'affilée : écoute tes sensations.');
+  if (streak === maxDays - 1) cautions.push(`${streak} jours d'affilée : demain sera un jour de repos.`);
+  // heure à laquelle la prochaine séance redevient possible
+  let eta = null;
+  if (reasons.length) {
+    if (streak >= maxDays) { eta = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (today ? 2 : 1), 6); }
+    for (let h = 1; h <= 96; h++) {
+      const t = +now + h * 3600e3, r2 = recOf(fatigueAt(S, t));
+      const ok = nm.every(m => r2[m] >= (BIG_MUSCLES.includes(m) ? 70 : 60));
+      if (ok) { const d = new Date(t); if (!eta || d > eta) eta = d; break; }
+    }
+  }
+  return { rest: reasons.length > 0 && !today, today, reasons, cautions, rec, next, nextMuscles: nm, streak, maxDays, eta };
+}

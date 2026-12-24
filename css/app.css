@@ -630,3 +630,27 @@ main.reorder .card.ex.lift { transition: none; position: relative; z-index: 5; b
 .pkadd { flex: none; padding: 9px 13px; border: 0; border-radius: 12px; font: inherit; font-size: 14px; font-weight: 800; color: #fff;
   background: var(--grad); box-shadow: 0 4px 14px rgba(255,77,46,.25); white-space: nowrap; }
 .pkadd:active { transform: scale(.96); }
+
+/* ---- Récupération / jour de repos ---- */
+.recov { display: grid; gap: 6px; margin: 10px 0 4px; }
+.rv { display: grid; grid-template-columns: 1fr 1.3fr 44px; align-items: center; gap: 8px; font-size: 13px; }
+.rv i { height: 7px; border-radius: 9px; background: rgba(255,255,255,.07); overflow: hidden; }
+.rv i b { display: block; height: 100%; border-radius: 9px; }
+.rv.ok i b { background: linear-gradient(90deg, #2fbf83, #7ef0b5); }
+.rv.mid i b { background: linear-gradient(90deg, #e9a43a, #f6d07a); }
+.rv.low i b { background: linear-gradient(90deg, #ff4d2e, #ff8a5c); }
+.rv em { font-style: normal; text-align: right; font-weight: 700; color: var(--mut); }
+.okline { margin: 8px 0; font-size: 14px; color: #7ef0b5; }
+.okline b { color: var(--gold); }
+.restcard { position: relative; overflow: hidden; border: 1px solid rgba(120,170,255,.28);
+  background: radial-gradient(120% 90% at 100% 0%, rgba(90,140,255,.22), transparent 60%), linear-gradient(165deg, #1d2130, #15171f); }
+.rc-ico { position: absolute; right: 16px; top: 12px; font-size: 44px; opacity: .9; }
+.rc-sub { color: #c9ccd4; font-size: 14px; margin: 2px 0 10px; }
+.rc-why { font-size: 13.5px; line-height: 1.45; color: var(--txt); background: rgba(0,0,0,.2); border-radius: 12px; padding: 10px 12px; display: grid; gap: 4px; }
+.rc-next { display: grid; margin: 12px 0 2px; }
+.rc-next span { font-size: 10.5px; font-weight: 800; letter-spacing: 1.6px; color: #9cc8ff; text-transform: uppercase; }
+.rc-next b { font-size: 16px; }
+.rc-next small { color: var(--mut); font-size: 13px; }
+.rc-tips { margin-top: 12px; display: grid; gap: 6px; font-size: 13px; color: #c9ccd4; line-height: 1.4; }
+.rc-tips b { color: var(--txt); font-size: 14px; }
+.rc-force { margin-top: 14px; width: 100%; opacity: .75; }
