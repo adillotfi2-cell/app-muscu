@@ -1025,3 +1025,9 @@ h1, h2, h3, .display, .day-big, .g-main b, .tdy-hello, .sess-name { font-variant
 @media (prefers-reduced-motion: reduce) { .wk.in-r, .wk.in-l { animation: none; } }
 .wk-h span { display: flex; justify-content: center; align-items: baseline; gap: 10px; }
 .wk-h .wk-now { height: auto; }
+.wkscroll { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.wkscroll::-webkit-scrollbar { display: none; }
+.wkscroll .wk { flex: 0 0 100%; scroll-snap-align: start; scroll-snap-stop: always; margin: 0; padding: 2px 0; }
+.wk-h em { font-style: normal; }
+.wk-now[hidden] { display: none; }
+.wkbox { touch-action: auto; }
