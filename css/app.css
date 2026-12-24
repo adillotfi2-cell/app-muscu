@@ -654,3 +654,8 @@ main.reorder .card.ex.lift { transition: none; position: relative; z-index: 5; b
 .rc-tips { margin-top: 12px; display: grid; gap: 6px; font-size: 13px; color: #c9ccd4; line-height: 1.4; }
 .rc-tips b { color: var(--txt); font-size: 14px; }
 .rc-force { margin-top: 14px; width: 100%; opacity: .75; }
+.restbtn { width: 100%; margin-top: 8px; }
+.rc-ok { width: 100%; margin-top: 14px; background: rgba(90,169,255,.18); color: #cfe3ff; border: 1px solid rgba(120,170,255,.35); }
+.restcard.chosen .rc-force { margin-top: 12px; }
+.wd.rest i { background: rgba(90,169,255,.16); border-color: rgba(120,170,255,.4); font-size: 13px; }
+.cal .day i em { font-style: normal; font-size: 10px; line-height: 1; }

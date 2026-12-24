@@ -7,7 +7,7 @@ import { computeTrophies, trophyLevels, weekStreak, TIERS } from './trophies.js'
 import { lineChart, radarChart } from './charts.js';
 import {
   SLOTS, CHECKIN, ciPct, fmtCi, slotOf, fmtKg, fmtDate, fmtTime, fmtDT, fmtDur, fmtRest, checkinScore, doneWork,
-  finishedSessions, weekBounds, cycleBounds, readiness, BIG_MUSCLES, volume, muscleState, statusOf, nextProgram, recoveryWarnings,
+  finishedSessions, weekBounds, cycleBounds, readiness, localDay, BIG_MUSCLES, volume, muscleState, statusOf, nextProgram, recoveryWarnings,
   lastPerf, recommend, isUni, equipOf, warmupRec, sessionStats, recapText, e1rm, CARDIO, cardioText, defaultTarget, machineSetup, setupText, SETUP_LABEL, CABLE_ACC,
 } from './logic.js';
 
@@ -76,6 +76,23 @@ function etaText(d) {
   const part = d.getHours() < 12 ? 'matin' : d.getHours() < 18 ? 'après-midi' : 'soir';
   return days <= 0 ? `ce ${part} (vers ${fmtTime(d)})` : days === 1 ? `demain ${part}` : `${d.toLocaleDateString('fr-FR', { weekday: 'long' })} ${part}`;
 }
+function chosenRestCard(rd) {
+  const before = rd.streak;
+  return `<div class="card restcard chosen">
+    <div class="rc-ico">🛌</div>
+    <div class="kicker">AUJOURD'HUI · CHOISI PAR TOI</div>
+    <h2 class="display sm">Jour de repos</h2>
+    <p class="rc-sub">${before >= 4 ? `Bien vu : ${before} jours d'affilée avant aujourd'hui, ton corps en avait besoin.` : 'Récupérer fait partie du programme.'} Le muscle se construit pendant la récupération.</p>
+    <div class="rc-next"><span>Prochaine séance</span><b>${esc(rd.next.name)}</b><small>Demain. La rotation ne bouge pas.</small></div>
+    ${recovBars(rd)}
+    <div class="rc-tips"><b>Pour récupérer au mieux</b>
+      <div>🚶 20 à 40 min de cardio léger si tu veux (marche, vélo tranquille).</div>
+      <div>😴 7 à 9 h de sommeil.</div>
+      <div>🍗 Protéines comme un jour d'entraînement (environ 1,6 à 2,2 g par kg).</div>
+    </div>
+    <button class="btn ghost sm rc-force" data-a="restToday" data-off="1">Annuler le repos, je m'entraîne</button>
+  </div>`;
+}
 function restCard(rd) {
   return `<div class="card restcard">
     <div class="rc-ico">🛌</div>
@@ -90,6 +107,7 @@ function restCard(rd) {
       <div>😴 7 à 9 h de sommeil : c'est là que la récupération se fait.</div>
       <div>🍗 Protéines comme un jour d'entraînement (environ 1,6 à 2,2 g par kg).</div>
     </div>
+    <button class="btn sm rc-ok" data-a="restToday">✓ OK, je me repose aujourd'hui</button>
     <button class="btn ghost sm rc-force" data-a="restForce" data-id="${rd.next.id}">M'entraîner quand même</button>
   </div>`;
 }
@@ -99,7 +117,7 @@ function viewHome() {
   const next = nextProgram(S);
   const rd = !S.active && next && S.settings.restRule !== false ? readiness(S) : null;
   const tmw = rd?.today ? readiness(S, (() => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(8, 0, 0, 0); return d; })()) : null;
-  if (rd?.rest) { S.restLog ||= {}; const k = new Date().toISOString().slice(0, 10); if (!S.restLog[k]) { S.restLog[k] = rd.reasons; save(); } }
+  if (rd?.rest) { S.restLog ||= {}; const k = localDay(new Date()); if (!S.restLog[k]) { S.restLog[k] = rd.reasons; save(); } }
   const [ws, we] = weekBounds(S, 0);
   const cb = cycleBounds(S, 0);
   const st = muscleState(S, volume(S, ...(cb || [ws, we])).vol);
@@ -125,12 +143,12 @@ function viewHome() {
       </div>
     </div>
   </section>
-  <div class="week">${days.map(x => `<div class="wd ${x.n ? 'done' : ''} ${x.today ? 'today' : ''}"><span>${x.d.toLocaleDateString('fr-FR', { weekday: 'narrow' })}</span><i>${x.n ? '✓' : x.d.getDate()}</i></div>`).join('')}</div>
+  <div class="week">${days.map(x => { const r = !x.n && S.restDays?.[localDay(x.d)]; return `<div class="wd ${x.n ? 'done' : ''} ${r ? 'rest' : ''} ${x.today ? 'today' : ''}"><span>${x.d.toLocaleDateString('fr-FR', { weekday: 'narrow' })}</span><i>${x.n ? '✓' : r ? '🛌' : x.d.getDate()}</i></div>`; }).join('')}</div>
   ${weightCard()}
   ${ios && !isStandalone() ? `<div class="card info">📲 Pour installer l'app : bouton <b>Partager</b> de Safari → <b>Sur l'écran d'accueil</b>.</div>` : ''}
   ${S.active ? `<div class="card hl"><div class="row sb"><div><b>Séance en cours</b><div class="muted">${esc(S.active.programName)} · commencée le ${fmtDT(S.active.start)}</div></div><a class="btn" href="#/session">Reprendre</a></div></div>` : ''}
-  ${rd?.rest ? restCard(rd) : ''}
-  ${!S.active && next && !rd?.rest ? `<div class="card next-card">
+  ${rd?.rest ? restCard(rd) : rd?.chosen ? chosenRestCard(rd) : ''}
+  ${!S.active && next && !rd?.rest && !rd?.chosen ? `<div class="card next-card">
       <div class="kicker">PROCHAINE SÉANCE</div>
       <h2 class="display sm">${esc(next.name)}</h2>
       <div class="muted">${next.exercises.length} exercices · ${next.exercises.filter(e => !e.optional).reduce((a, e) => a + e.sets.length, 0)} séries</div>
@@ -138,6 +156,7 @@ function viewHome() {
       ${rd && !rd.today ? recovBars(rd) : ''}
       ${rd?.cautions.length && !rd.today ? `<div class="warn">⚠️ ${rd.cautions.map(esc).join('<br>⚠️ ')}</div>` : ''}
       <a class="btn big glow" href="#/checkin/${next.id}">Commencer la séance</a>
+      ${!rd?.today ? `<button class="btn ghost restbtn" data-a="restToday">🛌 Aujourd'hui, jour de repos</button>` : ''}
       <details class="other"><summary>Choisir une autre séance</summary>
         ${S.programs.map(p => `<a class="li" href="#/checkin/${p.id}">${esc(p.name)}</a>`).join('')}
       </details>
@@ -641,14 +660,15 @@ function viewHistory(id) {
     const date = new Date(m0.getFullYear(), m0.getMonth(), d);
     const ss = byDay[key(date)] || [];
     const isToday = key(date) === key(now), sel = ui.calDay === key(date);
-    cells.push(`<button class="day ${isToday ? 'today' : ''} ${sel ? 'sel' : ''} ${date > now ? 'future' : ''}" data-a="calDay" data-d="${date.toISOString()}"><span>${d}</span><i>${ss.map(s => `<b style="background:${COLORS[pIndex(s.programId) % COLORS.length]}"></b>`).join('')}</i></button>`);
+    cells.push(`<button class="day ${isToday ? 'today' : ''} ${sel ? 'sel' : ''} ${date > now ? 'future' : ''}" data-a="calDay" data-d="${date.toISOString()}"><span>${d}</span><i>${ss.map(s => `<b style="background:${COLORS[pIndex(s.programId) % COLORS.length]}"></b>`).join('')}${!ss.length && S.restDays?.[localDay(date)] ? '<em>🛌</em>' : ''}</i></button>`);
   }
   let dayPanel = '';
   if (ui.calDay) {
     const [y, mo, d] = ui.calDay.split('-').map(Number), date = new Date(y, mo, d);
     const ss = list.filter(s => key(new Date(s.start)) === ui.calDay);
     dayPanel = `<div class="card hl"><b>${date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</b>
-      ${ss.map(s => `<a class="li" href="#/history/${s.id}">${esc(s.programName)}<div class="muted small">${fmtTime(s.start)}–${fmtTime(s.end)} · ${sessionStats(S, s).sets} séries</div></a>`).join('') || '<p class="muted small">Aucune séance ce jour-là.</p>'}
+      ${ss.map(s => `<a class="li" href="#/history/${s.id}">${esc(s.programName)}<div class="muted small">${fmtTime(s.start)}–${fmtTime(s.end)} · ${sessionStats(S, s).sets} séries</div></a>`).join('') || `<p class="muted small">${S.restDays?.[localDay(date)] ? '🛌 Jour de repos.' : 'Aucune séance ce jour-là.'}</p>`}
+      ${!ss.length && date <= now ? `<button class="btn sm ghost" data-a="restMark" data-d="${date.toISOString()}">${S.restDays?.[localDay(date)] ? 'Retirer le jour de repos' : '🛌 Marquer comme jour de repos'}</button>` : ''}
       ${date <= now && !S.active ? `<details class="other"><summary>+ Ajouter une séance oubliée ce jour</summary>${S.programs.map(p => `<a class="li" data-a="backfill" data-pid="${p.id}" data-d="${date.toISOString()}">${esc(p.name)}</a>`).join('')}</details>` : ''}
     </div>`;
   }
@@ -1146,6 +1166,17 @@ const move = (arr, i, d) => { const j = i + d; if (j < 0 || j >= arr.length) ret
 let shootBusy = false;
 const actions = {
   ci(el) { ui.checkin[el.dataset.k] = +el.dataset.v; render(); },
+  restToday(el) {
+    S.restDays ||= {}; const k = localDay(new Date());
+    if (el.dataset.off) { delete S.restDays[k]; toast('Repos annulé'); }
+    else { S.restDays[k] = 'choisi'; toast('🛌 Jour de repos noté'); }
+    save(); render();
+  },
+  restMark(el) {
+    S.restDays ||= {}; const k = localDay(el.dataset.d);
+    if (S.restDays[k]) delete S.restDays[k]; else S.restDays[k] = 'choisi';
+    save(); render();
+  },
   async restForce(el) {
     const rd = readiness(S);
     if (!await ask({ title: 'Forcer la séance ?', html: `<p>L'app conseille le repos aujourd'hui :</p>${rd.reasons.map(r => `<p class="muted small">• ${esc(r)}</p>`).join('')}<p>Ce sera noté dans le récap pour Claude.</p>`, ok: 'M\'entraîner quand même', cancel: 'Rester au repos', danger: true, icon: '🛌' })) return;

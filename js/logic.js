@@ -320,14 +320,17 @@ export function recapText(S, from, to, label) {
 
 
   // Repos et récupération
-  { const days = Object.entries(S.restLog || {}).filter(([d]) => new Date(d) >= new Date(from.toDateString()) && new Date(d) < to);
+  { const inR = d => { const t = new Date(d + 'T12:00:00'); return t >= from && t < to; };
+    const days = Object.entries(S.restLog || {}).filter(([d]) => inR(d));
+    const chosen = Object.keys(S.restDays || {}).filter(inR).sort();
     const forced = sessions.filter(x => x.restForced);
     const trained = new Set(sessions.map(x => new Date(x.start).toDateString()));
     const nDays = Math.max(1, Math.round((Math.min(+to, Date.now()) - from) / 864e5));
     L.push('', '== REPOS ET RÉCUPÉRATION ==',
       `Jours avec séance : ${trained.size} sur ${nDays} · jours off : ${Math.max(0, nDays - trained.size)} · série max d'affilée autorisée : ${S.settings.maxStreak || 6} jours`,
       'Règles de l\'app : repos imposé si les muscles de la prochaine séance ne sont pas récupérés (modèle ~72 h gros muscles, ~48 h moyens, ~36 h petits, ajusté au nombre de séries et au RPE), trop de jours d\'affilée, fatigue générale ou perfs en baisse deux séances de suite (même séance).');
-    for (const [d, r] of days) L.push(`Repos imposé le ${new Date(d).toLocaleDateString('fr-FR')}${trained.has(new Date(d).toDateString()) ? ' (séance faite quand même)' : ' (respecté)'} : ${r.join(' ')}`);
+    if (chosen.length) L.push(`Jours de repos pris volontairement : ${chosen.map(d => new Date(d + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit' })).join(', ')}`);
+    for (const [d, r] of days) L.push(`Repos imposé le ${new Date(d + 'T12:00:00').toLocaleDateString('fr-FR')}${trained.has(new Date(d + 'T12:00:00').toDateString()) ? ' (séance faite quand même)' : ' (respecté)'} : ${r.join(' ')}`);
     for (const x of forced) L.push(`Séance forcée malgré le repos conseillé : ${new Date(x.start).toLocaleDateString('fr-FR')} (${x.programName.split(' ')[0]})`);
   }
 
@@ -521,6 +524,9 @@ const recOf = f => { const r = {}; for (const m in f) r[m] = Math.round(100 * (1
 const progMuscles = (S, p) => [...new Set((p?.exercises || []).filter(e => !e.optional && !e.noVolume).flatMap(e => findExercise(S, e.exId).primary))];
 const dayKey = d => { const x = new Date(d); return `${x.getFullYear()}-${x.getMonth()}-${x.getDate()}`; };
 
+// Date locale AAAA-MM-JJ (jours de repos)
+export const localDay = d => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+
 // Jours d'entraînement d'affilée (jusqu'à aujourd'hui ou hier)
 export function trainingStreak(S, now = new Date()) {
   const days = new Set(finishedSessions(S).map(s => dayKey(s.start)));
@@ -585,5 +591,6 @@ export function readiness(S, now = new Date()) {
       if (ok) { const d = new Date(t); if (!eta || d > eta) eta = d; break; }
     }
   }
-  return { rest: reasons.length > 0 && !today, today, reasons, cautions, rec, next, nextMuscles: nm, streak, maxDays, eta };
+  const chosen = !today && !!S.restDays?.[localDay(now)];
+  return { chosen, rest: reasons.length > 0 && !today && !chosen, today, reasons, cautions, rec, next, nextMuscles: nm, streak, maxDays, eta };
 }
