@@ -257,12 +257,12 @@ function viewHome() {
       <div class="sess-alt"><button data-a="restToday">Prendre un jour de repos</button><details><summary>Autre séance</summary>${S.programs.map(p => `<a class="li" href="#/checkin/${p.id}">${esc(p.name)}</a>`).join('')}</details></div>` : ''}
     </section>` : ''}
 
-  ${musclesTodayCard()}
-
   <section class="habits">
     <div class="sec-h"><h3>Ta journée</h3><a href="#/habits">Modifier</a></div>
     ${list.map(x => habitRow(x, day, ctx)).join('')}
   </section>
+
+  ${musclesTodayCard()}
 
   <section class="card cyc">
     <div class="sec-h"><h3>${cb ? 'Volume du cycle' : 'Volume de la semaine'}</h3><a href="#/body">Détail</a></div>
