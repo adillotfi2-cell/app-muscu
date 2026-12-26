@@ -10,7 +10,7 @@ import { lineChart, radarChart } from './charts.js';
 import {
   SLOTS, CHECKIN, ciPct, fmtCi, slotOf, fmtKg, fmtDate, fmtTime, fmtDT, fmtDur, fmtRest, checkinScore, doneWork,
   finishedSessions, weekBounds, cycleBounds, readiness, localDay, BIG_MUSCLES, volume, muscleState, statusOf, nextProgram, recoveryWarnings,
-  lastPerf, recommend, nextLoad, SUB_REASONS, isUni, equipOf, warmupRec, sessionStats, recapText, e1rm, CARDIO, cardioText, defaultTarget, machineSetup, setupText, SETUP_LABEL, CABLE_ACC,
+  lastPerf, recommend, nextLoad, rpeOf, SUB_REASONS, isUni, equipOf, warmupRec, sessionStats, recapText, e1rm, CARDIO, cardioText, defaultTarget, machineSetup, setupText, SETUP_LABEL, CABLE_ACC,
 } from './logic.js';
 
 let S = load();
@@ -534,17 +534,17 @@ function planBox(ex, e, lp, curSet) {
   const rows = ws.map(({ s, si }, i) => {
     const p = prev[i];
     let today, cls = '';
-    if (s.done) { today = `✔ ${f(s.kg, s.reps)}`; cls = 'done'; if (todayKg == null) todayKg = +s.kg; }
+    if (s.done) { today = `✔ ${f(s.kg, s.reps)}${rpeOf(s) != null ? ` <em>@${fmtKg(rpeOf(s))}</em>` : ''}`; cls = 'done'; if (todayKg == null) todayKg = +s.kg; }
     else {
       const r = recFor(ex, si);
-      today = r.kg != null ? `${fmtKg(r.kg)} × ${r.repsTxt === 'max' ? 'max' : r.reps}${u}` : `? × ${r.reps}${u}`;
+      today = (r.kg != null ? `${fmtKg(r.kg)} × ${r.repsTxt === 'max' ? 'max' : r.reps}${u}` : `? × ${r.reps}${u}`) + (s.rpe !== '' && s.rpe != null ? ` <em>@${fmtKg(+s.rpe)}</em>` : s.target?.rpe != null && !s.kind?.match(/drop|rp/) ? ` <em>@${fmtKg(+s.target.rpe)}</em>` : '');
       if (todayKg == null && r.kg != null) todayKg = r.kg;
       if (p && r.kg != null && r.kg > +p.kg + 0.001) upToday = true;
       if (si === curSet) cls = 'cur';
     }
     let arrow = '';
     if (p && !s.done) { const r = recFor(ex, si); arrow = r.kg != null && r.kg > +p.kg + 0.001 ? '<i class="up">▲ kg</i>' : r.kg != null && r.kg < +p.kg - 0.001 ? '<i class="dn">▼ kg</i>' : +r.reps > +p.reps ? `<i class="up">+${+r.reps - +p.reps}</i>` : '<i>=</i>'; }
-    return `<div class="pl-r ${cls}"><span class="pl-n">${i + 1}</span><span class="pl-p">${p ? f(p.kg, p.reps) + (p.rpe !== '' && p.rpe != null ? ` <em>@${fmtKg(+p.rpe)}</em>` : p.target?.rpe != null ? ` <em class="pv">@${fmtKg(+p.target.rpe)}?</em>` : '') : '–'}</span><span class="pl-t">${today}${arrow}</span></div>`;
+    return `<div class="pl-r ${cls}"><span class="pl-n">${i + 1}</span><span class="pl-p">${p ? f(p.kg, p.reps) + (rpeOf(p) != null ? ` <em>@${fmtKg(rpeOf(p))}</em>` : '') : '–'}</span><span class="pl-t">${today}${arrow}</span></div>`;
   }).join('');
   const when = lp ? new Date(lp.session.start).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) : '';
   let rule;

@@ -167,6 +167,9 @@ function roundStep(v, step, mode) {
   return +(f(v / step - 1e-9) * step).toFixed(2);
 }
 
+// RPE d'une série : celui noté, sinon le RPE prévu (Adil ne touche pas au RPE quand il est conforme)
+export const rpeOf = x => x.rpe !== '' && x.rpe != null ? +x.rpe : x.type !== 'warmup' && x.target?.rpe != null ? +x.target.rpe : null;
+
 // Charge de la prochaine marche (double progression : +2,5 %, au moins un cran)
 export function nextLoad(S, kg) {
   const step = S.settings.step || 0.25;
@@ -207,7 +210,7 @@ export function recommend(S, exId, idx, target, session, inc = 1, equip, place) 
   if (!lp) return { kg: null, reps: lo, repsTxt: `${lo}-${hi}`, why: `Première fois : trouve une charge pour ${lo}-${hi} reps à RPE ${fmtKg(rpe)}.` };
   const sets = lp.sets;
   const ref = sets[Math.min(idx, sets.length - 1)];
-  const refKg = +ref.kg || 0, refReps = +ref.reps || 0, refRpe = ref.rpe === '' || ref.rpe == null ? null : +ref.rpe;
+  const refKg = +ref.kg || 0, refReps = +ref.reps || 0, refRpe = rpeOf(ref);
   const allTop = sets.every(s => +s.reps >= hi);
   let kg = refKg, reps, repsTxt, why;
   if (allTop && (refRpe == null || refRpe <= 9) && !low) {
@@ -486,7 +489,7 @@ export function recapText(S, from, to, label) {
         const pv = done[i - 1];
         const rest = x.restTaken ? (pv ? ` ⏸${fmtRest(x.restTaken)}/${fmtRest(+pv.rest || 0)}` : ` ↪${fmtRest(x.restTaken)}`) : '';
         const kind = x.kind === 'drop' ? ' [dégressive]' : x.kind === 'rp' ? ' [rest-pause]' : '';
-        return `${x.type === 'warmup' ? 'É ' : ''}${x.lr ? 'D ' : ''}${fmtKg(x.kg)}×${x.reps}${timed ? 's' : ''}${x.lr ? ` / G ${fmtKg(x.Lkg)}×${x.Lreps}${timed ? 's' : ''}` : ''}${x.rpe !== '' && x.rpe != null ? '@' + fmtKg(x.rpe) : ''}${kind}${x.pr ? ' 🏆' : ''}${rest}${x.note ? ' (' + x.note + ')' : ''}`;
+        return `${x.type === 'warmup' ? 'É ' : ''}${x.lr ? 'D ' : ''}${fmtKg(x.kg)}×${x.reps}${timed ? 's' : ''}${x.lr ? ` / G ${fmtKg(x.Lkg)}×${x.Lreps}${timed ? 's' : ''}` : ''}${rpeOf(x) != null ? '@' + fmtKg(rpeOf(x)) : ''}${kind}${x.pr ? ' 🏆' : ''}${rest}${x.note ? ' (' + x.note + ')' : ''}`;
       });
       const tgt = ex.sets.find(x => x.type !== 'warmup')?.target;
       L.push(`• ${findExercise(S, ex.exId).name} (${(EQUIPMENT[equipOf(S, ex)] || '').toLowerCase()}${setupText(S, ex) ? ' — réglage : ' + setupText(S, ex) : ''})${ex.remplace ? ` (Remplace : ${findExercise(S, ex.remplace).name}${ex.raison ? ', raison : ' + (SUB_REASONS[ex.raison] || ex.raison) : ''}${ex.salle ? ', salle : ' + ex.salle : ''})` : ''}${isUni(S, ex) ? ' (unilatéral : charge et reps par côté, D/G quand les côtés diffèrent, temps entre séries = 2 côtés + repos)' : ''}${ex.superset ? ' (superset avec le suivant)' : ''}${ex.noVolume ? ' (optionnel, non compté dans le volume)' : ''}${tgt ? ` [cible ${ex.sets.filter(x => x.type !== 'warmup').length}×${tgt.repsMin}-${tgt.repsMax}]` : ''} : ${parts.join(', ')}${ex.note ? ' — ' + ex.note : ''}`);
@@ -542,7 +545,7 @@ export function fatigueAt(S, t = Date.now()) {
     const load = {}, rpes = [];
     for (const ex of s.exercises) {
       const w = doneWork(ex); if (!w.length) continue;
-      w.forEach(x => { if (x.rpe !== '' && x.rpe != null) rpes.push(+x.rpe); });
+      w.forEach(x => { if (rpeOf(x) != null) rpes.push(rpeOf(x)); });
       const e = findExercise(S, ex.exId);
       e.primary.forEach(m => load[m] = (load[m] || 0) + w.length);
       e.secondary.forEach(m => load[m] = (load[m] || 0) + w.length * 0.5);
