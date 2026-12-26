@@ -1,9 +1,9 @@
 // Cache hors ligne : sert la version en cache tout de suite, met à jour en arrière-plan.
-const CACHE = 'muscu-v1.4.0';
+const CACHE = 'muscu-v1.5.0';
 const FILES = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest',
   'js/app.js', 'js/store.js', 'js/logic.js', 'js/body.js', 'js/exercises.js', 'js/charts.js', 'js/trophies.js', 'js/measures.js', 'js/photos.js', 'js/daily.js', 'assets/rappel-mensurations.ics',
-  'fonts/anton.woff2', 'fonts/playfair.woff2', 'fonts/playfair-italic.woff2', 'fonts/inter.woff2', 'assets/statue.jpg', 'assets/muscles.png', 'assets/hero.jpg',
+  'fonts/anton.woff2', 'fonts/playfair.woff2', 'fonts/playfair-italic.woff2', 'fonts/blackops.woff2', 'fonts/cormorant.woff2', 'fonts/cormorant-italic.woff2', 'fonts/sharetech.woff2', 'fonts/inter.woff2', 'assets/statue.jpg', 'assets/muscles.png', 'assets/hero.jpg',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 

@@ -2,7 +2,7 @@ import { load, persist, resetAll, uid, allExercises, findExercise, MUSCLES, MAX_
 import { EQUIPMENT, slug } from './exercises.js';
 import { bodyHTML, paintBodies, muscleAt } from './body.js';
 import { HABITS, habitList, habitState, dayScore } from './daily.js';
-import { muscleToday } from './logic.js';
+import { muscleToday, trainingStreak } from './logic.js';
 import { MEASURES, GENERAL_RULES, analyse, bfCategory, whtrCategory, isFull, monthlyDue } from './measures.js';
 import { POSES, PHOTO_RULES, addPhoto, delPhoto, listPhotos, toJpeg, fileToJpeg, startCam, stopCam } from './photos.js';
 import { computeTrophies, trophyLevels, weekStreak, TIERS } from './trophies.js';
@@ -237,7 +237,10 @@ function viewHome() {
     <a class="tdy-gear" href="#/settings" aria-label="Réglages"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a>
   </header>
 
-  <section class="dayhero"><div class="day-art"></div>
+  <div class="planche"><span>PLANCHE N° ${now.getDate()} · ${now.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })}</span><span>${trainingStreak(S) ? 'J+' + trainingStreak(S) : 'REPOS'}</span><span>${esc(S.programVersion || 'v3')}</span></div>
+  <section class="dayhero"><div class="day-art"></div><span class="hole" style="left:64%;top:22%"></span><span class="hole" style="left:84%;top:62%"></span>
+    ${(() => { const T = muscleToday(S), ms = Object.keys(T.rec).filter(m => T.rec[m] < 100).sort((x, y) => T.rec[x] - T.rec[y]).slice(0, 3);
+      return ms.length ? `<div class="day-ann">${ms.map((m, i) => `<span style="--w:${118 + i * 16}px">${'ABC'[i]} · ${esc(MUSCLES[m].split(' (')[0])} <em class="${T.rec[m] < 70 ? 'bad' : ''}">${T.rec[m]} %</em></span>`).join('')}</div>` : ''; })()}
     <div class="day-txt"><div class="day-big">${sc.done}<small>/${sc.total}</small></div>
     <p class="day-lb">${sc.done === sc.total && sc.total ? 'Journée complète. Le marbre se sculpte comme ça.' : left === 1 ? 'Plus qu\'un objectif pour boucler ta journée.' : `objectifs accomplis<br>${left} restant${left > 1 ? 's' : ''} aujourd'hui`}</p>
     <div class="day-gl"><b style="width:${Math.round(sc.p * 100)}%"></b></div></div>
