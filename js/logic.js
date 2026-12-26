@@ -159,7 +159,8 @@ export function lastPerf(S, exId, excludeId, equip, programId, since, place) {
     if (!programId || s.programId === programId) return r;
     other ||= { ...r, other: true };
   }
-  return other;
+  // règle d'Adil : on ne compare qu'une séance avec la même séance (S1 avec S1), jamais avec une autre
+  return programId ? null : other;
 }
 
 function roundStep(v, step, mode) {

@@ -488,7 +488,7 @@ function exerciseCard(ex, ei) {
           }
           return `<div class="swp"><i class="swl">🗑 Supprimer</i><i class="swr">Supprimer 🗑</i><button class="setmini" data-a="setOpen" data-ei="${ei}" data-si="${si}" data-swipe="setSwipeDel" data-label="${label}"><span class="sm-n">${label}</span><span>✔ ${s.lr ? 'D ' : ''}${fmtKg(s.kg)} kg × ${s.reps}${timed ? ' s' : ''}${s.lr ? ` · G ${fmtKg(s.Lkg)} × ${s.Lreps}` : ''}${s.rpe !== '' && s.rpe != null ? ` <span class="muted">@${fmtKg(s.rpe)}</span>` : ''}${s.pr ? ' 🏆' : ''}</span><span class="muted">✎</span></button></div>`;
         }
-        if (!s.done && s.rpe === '' && s.target?.rpe != null) s.rpe = +s.target.rpe; // RPE prévu affiché d'office, modifiable
+        if (!s.done && s.rpe === '' && prev && rpeOf(prev) != null) s.rpe = rpeOf(prev); // RPE de la même série à la séance précédente, sinon case vide
         return `<div class="swp"><i class="swl">🗑 Supprimer</i><i class="swr">Supprimer 🗑</i><div class="set2 ${s.done ? 'done' : ''} ${isCur && si === curSet ? 'now' : ''} ${s.type} ${s.kind && s.kind !== 'normal' ? 'k-' + s.kind : ''}" data-swipe="setSwipeDel" data-ei="${ei}" data-si="${si}" data-label="${label}">
           <div class="srow">
             <button class="n" ${isW ? '' : `data-a="setKind" data-ei="${ei}" data-si="${si}"`}>${label}${s.kind && s.kind !== 'normal' ? `<i>${KINDS[s.kind]}</i>` : uni && s.lr ? '<i>D</i>' : ''}</button>
@@ -544,7 +544,7 @@ function planBox(ex, e, lp, curSet) {
     if (s.done) { today = `✔ ${f(s.kg, s.reps)}${rpeOf(s) != null ? ` <em>@${fmtKg(rpeOf(s))}</em>` : ''}`; cls = 'done'; if (todayKg == null) todayKg = +s.kg; }
     else {
       const r = recFor(ex, si);
-      today = (r.kg != null ? `${fmtKg(r.kg)} × ${r.repsTxt === 'max' ? 'max' : r.reps}${u}` : `? × ${r.reps}${u}`) + (s.rpe !== '' && s.rpe != null ? ` <em>@${fmtKg(+s.rpe)}</em>` : s.target?.rpe != null && !s.kind?.match(/drop|rp/) ? ` <em>@${fmtKg(+s.target.rpe)}</em>` : '');
+      today = (r.kg != null ? `${fmtKg(r.kg)} × ${r.repsTxt === 'max' ? 'max' : r.reps}${u}` : `? × ${r.reps}${u}`) + (s.rpe !== '' && s.rpe != null ? ` <em>@${fmtKg(+s.rpe)}</em>` : p && rpeOf(p) != null ? ` <em>@${fmtKg(rpeOf(p))}</em>` : '');
       if (todayKg == null && r.kg != null) todayKg = r.kg;
       if (p && r.kg != null && r.kg > +p.kg + 0.001) upToday = true;
       if (si === curSet) cls = 'cur';
