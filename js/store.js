@@ -36,14 +36,11 @@ function programsV3() {
   const H = 90, I = 90; // repos : 1:30 pour tous les exercices (demande d'Adil, 26/12/2026)
   const fix = 'Charge de départ à fixer à cette séance (données du 22/12 non fiables)';
   return [
-    { key: 'S1', name: 'S1 — Dos + biceps + arrière d\'épaule', exercises: [
+    { key: 'S1', name: 'S1 — Dos + arrière d\'épaule', exercises: [
       ex('ecarte-inverse-allonge-a-la-poulie', 4, 10, 12, I, { kg: 8.5 }),
       ex('high-row-hammer-strength', 3, 8, 10, H, { kg: 63.75 }),
       ex('front-lat-pulldown-hammer-strength', 2, 8, 10, H, { kg: 47.5 }),
       ex('rowing-55-buste-cale', 3, 8, 10, H, { kg: 50 }),
-      ex('curl-halteres', 3, 10, 12, I, { kg: 14 }),
-      ex('curl-marteau', 3, 10, 12, I, { kg: 12.5, equip: 'P', note: 'À la poulie' }),
-      ex('curl-inverse-barre', 2, 10, 12, I, { kg: 17.5, note: 'Avant-bras' }),
     ] },
     { key: 'S2', name: 'S2 — Pectoraux + latéral + triceps', exercises: [
       ex('pec-deck', 4, 10, 12, I, { kg: 32.5 }),
@@ -159,6 +156,16 @@ export function load() {
         for (const p of s.programs) for (const e of p.exercises || []) for (const t of e.sets || []) if (t.rest > 90) t.rest = 90;
         for (const e of s.active?.exercises || []) for (const x of e.sets || []) if (!x.done) { if (+x.rest > 90) x.rest = 90; if (x.target?.rest > 90) x.target.rest = 90; }
         s.mig180 = true;
+      }
+      // v1.12.3 : curls retirés du programme S1 (demande d'Adil du 26/12/2026) ; l'historique n'est pas touché
+      if (!s.mig1123) {
+        const curl = id => /^curl/.test(id);
+        for (const p of s.programs.filter(p => p.key === 'S1' || /^S1\b/.test(p.name || ''))) {
+          p.exercises = (p.exercises || []).filter(e => !curl(e.exId));
+          if (p.name === 'S1 — Dos + biceps + arrière d\'épaule') p.name = 'S1 — Dos + arrière d\'épaule';
+          if (s.active?.programId === p.id) s.active.exercises = s.active.exercises.filter(e => !curl(e.exId) || e.sets.some(x => x.done));
+        }
+        s.mig1123 = true;
       }
       return s;
     }
