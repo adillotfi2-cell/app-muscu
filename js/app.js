@@ -132,7 +132,7 @@ function chosenRestCard(rd) {
     ${recovBars(rd)}
     <div class="rc-tips"><b>Pour récupérer au mieux</b>
       <div>🚶 20 à 40 min de cardio léger si tu veux (marche, vélo tranquille).</div>
-      <div>😴 7 à 9 h de sommeil.</div>
+      <div>😴 Vise tes 7 h de sommeil.</div>
       <div>🍗 Protéines comme un jour d'entraînement (environ 1,6 à 2,2 g par kg).</div>
     </div>
     <button class="btn ghost sm rc-force" data-a="restToday" data-off="1">Annuler le repos, je m'entraîne</button>
@@ -149,7 +149,7 @@ function restCard(rd) {
     ${recovBars(rd)}
     <div class="rc-tips"><b>Pour récupérer au mieux</b>
       <div>🚶 20 à 40 min de cardio léger (marche inclinée, vélo tranquille) : ça aide la recomposition sans gêner la récupération.</div>
-      <div>😴 7 à 9 h de sommeil : c'est là que la récupération se fait.</div>
+      <div>😴 Vise tes 7 h de sommeil : c'est là que la récupération se fait.</div>
       <div>🍗 Protéines comme un jour d'entraînement (environ 1,6 à 2,2 g par kg).</div>
     </div>
     <button class="btn sm rc-ok" data-a="restToday">✓ OK, je me repose aujourd'hui</button>
@@ -1282,6 +1282,7 @@ function viewSettings() {
     <label>Plus petit écart de charge (kg) — pour les conseils<input inputmode="decimal" data-f="st.step" value="${st.step}"></label>
     <label>Pas des boutons − / + de la charge (kg)<input inputmode="decimal" data-f="st.kgButtonStep" value="${st.kgButtonStep ?? 1}"></label>
     <label>Repos entre les séries (lancé tout seul après chaque série)<select data-f="st.rest">${[45, 60, 75, 90, 105, 120, 150, 180].map(v => `<option value="${v}" ${(+st.rest || 90) === v ? 'selected' : ''}>${fmtRest(v)}</option>`).join('')}</select></label>
+    <label>Shaker pris après chaque séance (compté tout seul, envoyé dans le récap)<textarea rows="2" data-f="st.shaker">${esc(st.shaker || '')}</textarea></label>
     <label class="chk"><input type="checkbox" data-f="st.bigTimer" ${st.bigTimer ? 'checked' : ''}> Afficher le grand minuteur en plein écran après chaque série (sinon, il tourne en petit en bas)</label>
     <label>Séries indirectes (muscles secondaires)<select data-f="st.secondaryWeight">${[[0, 'Non comptées'], [0.5, 'Comptent pour ½'], [1, 'Comptent pour 1']].map(([k, n]) => `<option value="${k}" ${st.secondaryWeight == k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     <label>Ta taille (cm) — pour la masse grasse<input inputmode="decimal" data-f="st.height" value="${st.height || ''}" placeholder="ex. 178"></label>

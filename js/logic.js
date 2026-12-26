@@ -159,7 +159,7 @@ export function lastPerf(S, exId, excludeId, equip, programId, since, place) {
     if (!programId || s.programId === programId) return r;
     other ||= { ...r, other: true };
   }
-  // règle d'Adil : on ne compare qu'une séance avec la même séance (S1 avec S1), jamais avec une autre
+  // règle : on ne compare qu'une séance avec la même séance (S1 avec S1), jamais avec une autre
   return programId ? null : other;
 }
 
@@ -168,7 +168,7 @@ function roundStep(v, step, mode) {
   return +(f(v / step - 1e-9) * step).toFixed(2);
 }
 
-// RPE d'une série : celui noté, sinon le RPE prévu (Adil ne touche pas au RPE quand il est conforme)
+// RPE d'une série : celui noté, sinon le RPE prévu (non touché = conforme au prévu)
 export const rpeOf = x => x.rpe !== '' && x.rpe != null ? +x.rpe : x.type !== 'warmup' && x.target?.rpe != null ? +x.target.rpe : null;
 
 // Charge de la prochaine marche (double progression : +2,5 %, au moins un cran)
@@ -358,6 +358,11 @@ export function recapText(S, from, to, label) {
       }
       L.push('Détail par jour : ' + keys.map(k => { const d = S.days[k]; return `${new Date(k + 'T12:00:00').toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })} ${list.map(h => d[h.id] == null || d[h.id] === '' || d[h.id] === false ? '' : h.kind === 'check' ? h.name.toLowerCase() + ' ✓' : `${h.name.toLowerCase()} ${fmtKg(d[h.id])}`).filter(Boolean).join(', ') || '–'}`; }).join(' | '));
     } }
+
+  // Nutrition d'après séance (pris systématiquement, pas à noter)
+  if (S.settings.shaker) { const n = finishedSessions(S).filter(x => new Date(x.start) >= from && new Date(x.start) < to).length;
+    L.push('', '== APRÈS CHAQUE SÉANCE ==', `Shaker pris après chaque séance de musculation : ${S.settings.shaker}. Soit ${n} shaker${n > 1 ? 's' : ''} sur la période (un par séance). Les jours de séance, la créatine du jour est celle du shaker.`); }
+  { const g = habitList(S).find(h => h.id === 'sleep'); if (g) L.push(`Sommeil : objectif réaliste ${fmtKg(g.goal)} h par nuit (8 h impossible en ce moment ; 7 h reste dans la fourchette recommandée de 7 à 9 h).`); }
 
   // Repos et récupération
   { const inR = d => { const t = new Date(d + 'T12:00:00'); return t >= from && t < to; };

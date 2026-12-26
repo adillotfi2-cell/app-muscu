@@ -33,7 +33,7 @@ function ex(exId, n, repsMin, repsMax, rest, opts = {}) {
 // Programme v3 du 23/12/2026 : 5 séances en rotation S1 → S5, pas de S4 bis
 export const V3_DATE = '2026-12-23T00:00:00';
 function programsV3() {
-  const H = 90, I = 90; // repos : 1:30 pour tous les exercices (demande d'Adil, 26/12/2026)
+  const H = 90, I = 90; // repos : 1:30 pour tous les exercices (26/12/2026)
   const fix = 'Charge de départ à fixer à cette séance (données du 22/12 non fiables)';
   return [
     { key: 'S1', name: 'S1 — Dos + arrière d\'épaule', exercises: [
@@ -117,6 +117,7 @@ function defaults() {
       kgButtonStep: 1,
       rest: 90,
       bigTimer: false,
+      shaker: '30 g de whey, 5 g de créatine et 10 g de collagène (Nutrimuscle)',
       secondaryWeight: 0,
       autoWarmup: false,
       wakeLock: true,
@@ -145,19 +146,25 @@ export function load() {
       const d = defaults();
       s.settings = { ...d.settings, ...s.settings, targets: { ...d.settings.targets, ...(s.settings?.targets || {}) } };
       s.programs ||= []; s.customExercises ||= []; s.sessions ||= []; s.measures ||= [];
-      // v0.5.1 : plus d'échauffement automatique (demande d'Adil)
+      // v0.5.1 : plus d'échauffement automatique
       if (!s.mig051) { s.settings.autoWarmup = false; s.mig051 = true; }
-      // v0.8.0 : fourchettes 8-10 (polyarticulaires) et 10-12 (isolation), demande d'Adil
+      // v0.8.0 : fourchettes 8-10 (polyarticulaires) et 10-12 (isolation)
       if (!s.mig080) { applyRepRanges(s); s.mig080 = true; }
-      // v0.9.0 : programme v3 (demande d'Adil du 23/12/2026), prochaine séance S1
+      // v0.9.0 : programme v3 (23/12/2026), prochaine séance S1
       if (!s.migV3) { migrateV3(s); s.migV3 = true; }
-      // v1.8.0 : repos de 1:30 pour tous les exercices (demande d'Adil) ; l'historique n'est pas touché
+      // v1.8.0 : repos de 1:30 pour tous les exercices (demandé) ; l'historique n'est pas touché
       if (!s.mig180) {
         for (const p of s.programs) for (const e of p.exercises || []) for (const t of e.sets || []) if (t.rest > 90) t.rest = 90;
         for (const e of s.active?.exercises || []) for (const x of e.sets || []) if (!x.done) { if (+x.rest > 90) x.rest = 90; if (x.target?.rest > 90) x.target.rest = 90; }
         s.mig180 = true;
       }
-      // v1.12.3 : curls retirés du programme S1 (demande d'Adil du 26/12/2026) ; l'historique n'est pas touché
+      // v1.12.3 : curls retirés du programme S1 (demandé le 26/12/2026) ; l'historique n'est pas touché
+      // v1.13.0 : sommeil visé 7 h (8 h irréaliste en ce moment) ; shaker d'après séance
+      if (!s.mig1130) {
+        if (s.settings.habits?.sleep?.goal === 8) s.settings.habits.sleep.goal = 7;
+        s.settings.shaker ??= '30 g de whey, 5 g de créatine et 10 g de collagène (Nutrimuscle)';
+        s.mig1130 = true;
+      }
       if (!s.mig1123) {
         const curl = id => /^curl/.test(id);
         for (const p of s.programs.filter(p => p.key === 'S1' || /^S1\b/.test(p.name || ''))) {
