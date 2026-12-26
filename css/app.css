@@ -1487,3 +1487,20 @@ main.reorder .card.ex.lift { box-shadow: 0 0 0 2px #ffffff, 0 18px 50px rgba(0,0
 .daypanel > .btn { width: 100%; margin-top: 8px; }
 .pg-go { display: block; text-align: center; margin: 12px 0 4px; }
 .tdy-date { font-size: 19px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* =================================================================== v1.15 — Calendrier : détail du jour ; carte poids */
+.wk-d { cursor: pointer; }
+.wk-d.sel b { outline: 2px solid #fff; outline-offset: 2px; }
+.wk-detail { margin-top: 12px; background: var(--card); border: 1px solid #2a241b; border-left: 2px solid var(--gold); padding: 12px 14px; }
+.dd-h { display: flex; align-items: center; gap: 10px; }
+.dd-h b { flex: 1; font-family: var(--serif); font-weight: 500; font-size: 18px; color: var(--txt); }
+.dd-h span { font-size: 13px; color: var(--gold); white-space: nowrap; }
+.dd-h button { background: none; border: 0; color: var(--mut); font-size: 16px; padding: 2px 4px; }
+.dd-s { display: block; text-decoration: none; color: inherit; margin-top: 10px; padding-top: 10px; border-top: 1px solid #1f1a14; }
+.dd-n { margin: 0; font-size: 15px; color: var(--txt); }
+.dd-m { margin: 2px 0 6px; font-size: 12.5px; color: var(--mut); }
+.dd-e { display: flex; justify-content: space-between; gap: 10px; margin: 4px 0 0; font-size: 13px; color: var(--txt); }
+.dd-e span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dd-e em { flex: none; font-style: normal; font-size: 12px; color: var(--gold); max-width: 52%; text-align: right; }
+.dd-none { margin: 10px 0 2px; font-size: 14px; color: var(--mut); }
+.wcard .wbtn { width: 100%; margin-top: 10px; }

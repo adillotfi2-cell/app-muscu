@@ -2,7 +2,7 @@ import { load, persist, resetAll, uid, allExercises, findExercise, MUSCLES, MAX_
 import { EQUIPMENT, slug } from './exercises.js';
 import { bodyHTML, paintBodies, muscleAt } from './body.js';
 import { HABITS, habitList, habitState, dayScore } from './daily.js';
-import { muscleToday, trainingStreak, seanceSeries } from './logic.js';
+import { muscleToday, trainingStreak } from './logic.js';
 import { MEASURES, GENERAL_RULES, analyse, bfCategory, whtrCategory, isFull, monthlyDue } from './measures.js';
 import { POSES, PHOTO_RULES, addPhoto, delPhoto, listPhotos, toJpeg, fileToJpeg, startCam, stopCam } from './photos.js';
 import { computeTrophies, trophyLevels, weekStreak, TIERS } from './trophies.js';
@@ -192,11 +192,23 @@ const WK_PAST = 26, WK_FUT = 4;
 function weekRings() {
   const today = localDay(new Date()), [ws0] = weekBounds(S, -WK_PAST), n = (WK_PAST + WK_FUT + 1) * 7;
   const days = [...Array(n)].map((_, i) => { const d = new Date(ws0); d.setDate(d.getDate() + i); const k = localDay(d), fut = k > today;
-    const c = fut ? {} : homeCtx(k), sc = fut ? { p: 0 } : dayScore(S, k, c), lv = fut || !sc.p ? 0 : sc.p >= 1 ? 3 : sc.p >= .5 ? 2 : 1;
-    return `<div class="wk-d p${lv} ${k === today ? 'today' : ''} ${fut ? 'fut' : ''} ${d.getDate() === 1 ? 'm1' : ''}" data-m="${d.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}"><span>${d.toLocaleDateString('fr-FR', { weekday: 'narrow' })}</span><b>${d.getDate()}</b><i class="${c.trained ? 't' : c.rest ? 'r' : ''}"></i></div>`; }).join('');
+    const c = fut ? {} : homeCtx(k), lv = fut ? 0 : c.trained ? 3 : c.rest ? 1 : 0;
+    return `<div data-a="wkDay" data-k="${k}" class="wk-d p${lv} ${k === ui.wkSel ? 'sel' : ''} ${k === today ? 'today' : ''} ${fut ? 'fut' : ''} ${d.getDate() === 1 ? 'm1' : ''}" data-m="${d.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}"><span>${d.toLocaleDateString('fr-FR', { weekday: 'narrow' })}</span><b>${d.getDate()}</b><i class="${c.trained ? 't' : c.rest ? 'r' : ''}"></i></div>`; }).join('');
   queueMicrotask(initWeek);
   return `<div class="wkbox"><div class="wk-h"><span><em id="wklbl"></em><button class="wk-now" data-a="wkNav" hidden>Revenir à aujourd'hui</button></span></div>
-  <div class="wkscroll" id="wkscroll"><div class="wkrow">${days}</div></div></div>`;
+  <div class="wkscroll" id="wkscroll"><div class="wkrow">${days}</div></div>${ui.wkSel ? dayDetail(ui.wkSel) : ''}</div>`;
+}
+// Détail d'un jour touché dans le calendrier : séances faites ou non, poids, repos
+function dayDetail(k) {
+  const d = new Date(k + 'T12:00:00'), today = localDay(new Date());
+  const ss = finishedSessions(S).filter(x => localDay(x.start) === k).reverse();
+  const w = (S.measures || []).filter(m => +m.weight > 0 && localDay(m.date) === k).pop();
+  const title = d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const body = ss.length ? ss.map(x => { const st = sessionStats(S, x);
+      return `<a class="dd-s" href="#/history/${x.id}"><p class="dd-n">${esc(x.programName)}</p><p class="dd-m">${fmtTime(x.start)} · ${fmtDur(st.dur)} · ${st.sets} séries · ${fmtKg(Math.round(st.tonnage))} kg</p>
+        ${x.exercises.filter(e => doneWork(e).length).map(e => `<p class="dd-e"><span>${esc(findExercise(S, e.exId).name)}</span><em>${doneWork(e).map(t => `${fmtKg(t.kg)}×${t.reps}`).join(' · ')}</em></p>`).join('')}</a>`; }).join('')
+    : `<p class="dd-none">${k > today ? 'Jour à venir.' : S.restDays?.[k] ? 'Jour de repos choisi.' : 'Pas de séance ce jour-là.'}</p>`;
+  return `<div class="wk-detail"><div class="dd-h"><b>${title.charAt(0).toUpperCase() + title.slice(1)}</b>${w ? `<span>⚖️ ${fmtKg(w.weight)} kg</span>` : ''}<button data-a="wkDay" data-k="${k}" aria-label="Fermer">✕</button></div>${body}</div>`;
 }
 function initWeek() {
   const sc = document.getElementById('wkscroll'); if (!sc || sc.dataset.init) return; sc.dataset.init = 1;
@@ -213,40 +225,6 @@ function initWeek() {
 function shiftWeek() {
   const sc = document.getElementById('wkscroll'); if (!sc) return;
   sc.scrollTo({ left: WK_PAST * 7 * sc.clientWidth / 7, behavior: 'smooth' });
-}
-// Haut de l'accueil : courbe de progression, toujours d'une séance à la même séance (S1 avec S1)
-function spark(v) {
-  if (v.length < 2) return '<svg class="spk" viewBox="0 0 64 22"></svg>';
-  const a = Math.min(...v), b = Math.max(...v), r = b - a || 1;
-  const pts = v.map((y, i) => `${(i / (v.length - 1) * 60 + 2).toFixed(1)},${(19 - (y - a) / r * 16).toFixed(1)}`).join(' ');
-  const up = v[v.length - 1] >= v[0];
-  return `<svg class="spk" viewBox="0 0 64 22"><polyline points="${pts}" fill="none" stroke="${up ? '#c9a961' : '#c21217'}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
-}
-function boardHTML() {
-  const sn = p => esc(p.name.split(' — ')[0]);
-  const withData = S.programs;
-  const nx = nextProgram(S);
-  const chips = `<div class="pg-chips">${withData.map(p => `<button class="${p.id === ui.hp && ui.hpOpen ? 'on' : ''}" data-a="hpSel" data-pid="${p.id}">${sn(p)}${p.id === nx?.id ? '<i>du jour</i>' : ''}</button>`).join('')}</div>`;
-  if (!ui.hpOpen || !withData.some(p => p.id === ui.hp)) return `<section class="board pg">${chips}</section>`;
-  const P = prog(ui.hp), D = seanceSeries(S, ui.hp);
-  const ids = [...new Set(P.exercises.map(e => e.exId))]; // le programme réel, dans son ordre, même les exercices pas encore faits
-  if (ui.hx && !D.ex[ui.hx]) ui.hx = null;
-  const X = ui.hx && D.ex[ui.hx];
-  const chart = !D.n ? `<p class="bd-sub">Pas encore de ${sn(P)} enregistrée avec ce programme : la courbe démarrera après ta prochaine ${sn(P)}.</p>` : X ? lineChart(X.map(p => ({ x: p.x, y: p.kg })), { unit: 'kg', height: 150 }) : lineChart(D.ton, { unit: 'kg', height: 150 });
-  return `<section class="board pg">
-    ${chips}
-    <div class="pg-card">
-      <p class="pg-k">${X ? `${esc(findExercise(S, ui.hx).name)}<span>charge de ta meilleure série, en ${sn(P)}</span>` : `${esc(P.name)}<span>${D.n ? `tonnage des exercices du programme actuel, ${D.n} fois` : "programme actuel"}</span>`}</p>
-      ${chart}
-      ${X ? `<button class="pg-back" data-a="hxSel" data-ex="">Revenir au tonnage de la séance</button>` : ''}
-    </div>
-    <div class="pg-list">${ids.map(id => { const h = D.ex[id];
-      if (!h) return `<div class="pg-row none"><span class="pg-n">${esc(findExercise(S, id).name)}</span><svg class="spk" viewBox="0 0 64 22"></svg><span class="pg-v"><em>pas encore fait</em></span></div>`;
-      const f = h[0], l = h[h.length - 1], dk = l.kg - f.kg;
-      return `<button class="pg-row ${id === ui.hx ? 'on' : ''}" data-a="hxSel" data-ex="${id}"><span class="pg-n">${esc(findExercise(S, id).name)}</span>${spark(h.map(p => p.e1))}<span class="pg-v"><b>${fmtKg(l.kg)} × ${l.reps}</b><em class="${h.length < 2 ? '' : dk > 0 || (dk === 0 && l.reps > f.reps) ? 'up' : dk < 0 || l.reps < f.reps ? 'dn' : ''}">${h.length < 2 ? '1re fois' : dk ? (dk > 0 ? '+' : '−') + fmtKg(Math.abs(dk)) + ' kg' : (l.reps - f.reps > 0 ? '+' : l.reps < f.reps ? '−' : '±') + Math.abs(l.reps - f.reps) + ' rep'}</em></span></button>`; }).join('')}
-      <a class="btn big pg-go" href="#/checkin/${P.id}">Commencer ${sn(P)}</a>
-      <p class="pg-note">Exercices de ton programme actuel de ${sn(P)}, dans l'ordre. Écarts depuis la première fois. Touche un exercice pour voir sa courbe.</p></div>
-  </section>`;
 }
 function viewHome() {
   const next = nextProgram(S);
@@ -270,13 +248,10 @@ function viewHome() {
   <header class="tdy-head">
     <div><p class="tdy-date">${now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
     </div>
-    <button class="tdy-day ${ui.dayOpen ? 'on' : ''}" data-a="dayTog">📝 Ma journée <b>${sc.done}/${sc.total}</b></button>
     <a class="tdy-gear" href="#/settings" aria-label="Réglages"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a>
   </header>
 
-  ${ui.dayOpen ? `<section class="habits daypanel"><div class="sec-h"><h3>Ta journée</h3><a href="#/habits">Modifier</a></div>${list.map(x => habitRow(x, day, ctx)).join('')}<button class="btn ghost sm" data-a="dayTog">Fermer</button></section>` : ''}
   ${weekRings()}
-  ${boardHTML()}
   ${musclesTodayCard()}
 
   ${ios && !isStandalone() ? `<div class="card info">📲 Pour installer l'app : bouton <b>Partager</b> de Safari, puis <b>Sur l'écran d'accueil</b>.</div>` : ''}
@@ -292,6 +267,13 @@ function viewHome() {
       <div class="sess-alt"><button data-a="restToday">Prendre un jour de repos</button><details><summary>Autre séance</summary>${S.programs.map(p => `<a class="li" href="#/checkin/${p.id}">${esc(p.name)}</a>`).join('')}</details></div>` : ''}
     </section>` : ''}
 
+
+  <section class="card wcard">
+    <div class="sec-h"><h3>Poids</h3><a href="#/weight">Détail</a></div>
+    ${(() => { const W = (S.measures || []).filter(m => +m.weight > 0 && Date.now() - new Date(m.date) < 90 * 864e5); const wt = W.find(m => localDay(m.date) === day);
+      return `${lineChart(W.map(m => ({ x: m.date, y: +m.weight })), { unit: 'kg', neutral: true, height: 150 })}
+      <button class="btn ${wt ? 'ghost' : ''} sm wbtn" data-a="hbWeigh">${wt ? `Pesé ce matin : ${fmtKg(wt.weight)} kg · modifier` : 'Noter mon poids du jour'}</button>`; })()}
+  </section>
 
   <section class="card cyc">
     <div class="sec-h"><h3>${cb ? 'Volume du cycle' : 'Volume de la semaine'}</h3><a href="#/body">Détail</a></div>
@@ -1382,9 +1364,7 @@ const move = (arr, i, d) => { const j = i + d; if (j < 0 || j >= arr.length) ret
 
 let shootBusy = false;
 const actions = {
-  dayTog() { ui.dayOpen = !ui.dayOpen; render(); if (ui.dayOpen) scrollTo({ top: 0, behavior: 'smooth' }); },
-  hpSel(el) { const id = el.dataset.pid; ui.hpOpen = !(ui.hpOpen && ui.hp === id); ui.hp = id; ui.hx = null; render(); },
-  hxSel(el) { ui.hx = el.dataset.ex || null; render(); if (ui.hx) document.querySelector('.pg-card')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); },
+  wkDay(el) { const k = el.dataset.k; ui.wkSel = ui.wkSel === k ? null : k; render(); },
   ci(el) { ui.checkin[el.dataset.k] = +el.dataset.v; render(); },
   hbInfo(el) { const h = HABITS.find(x => x.id === el.dataset.id); if (h) info(`${h.icon} ${h.name} : ${h.why}`); },
   hbAdd(el) {
