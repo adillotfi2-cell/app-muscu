@@ -184,7 +184,7 @@ export function repRange(S, exId) {
   const k = repKind(findExercise(S, exId)), rr = S.settings.repRange || { comp: [8, 10], iso: [10, 12] };
   return k === 'time' ? [30, 45] : rr[k];
 }
-export const defaultTarget = (S, exId) => { const [a, b] = repRange(S, exId); return { repsMin: a, repsMax: b, rest: 90, rpe: 8, note: '' }; };
+export const defaultTarget = (S, exId) => { const [a, b] = repRange(S, exId); return { repsMin: a, repsMax: b, rest: +S.settings.rest || 90, rpe: 8, note: '' }; };
 
 // Conseil pour la série de travail n° idx (0-based)
 export function recommend(S, exId, idx, target, session, inc = 1, equip, place) {

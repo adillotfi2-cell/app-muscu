@@ -1409,3 +1409,12 @@ main.reorder .card.ex.lift { box-shadow: 0 0 0 2px #ffffff, 0 18px 50px rgba(0,0
 .pl-t em { font-style: normal; color: var(--gold); }
 .pl-t i { font-size: 9.5px !important; padding: 0 3px !important; }
 .pl-r { grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1.12fr) !important; padding-left: 8px !important; padding-right: 8px !important; font-size: 12.5px !important; gap: 4px !important; }
+
+/* =================================================================== v1.10 — RPE sur la ligne de série */
+.srow, .set2.now .srow { grid-template-columns: 14px minmax(0, 1.32fr) minmax(0, 1fr) minmax(0, 1fr) 40px !important; gap: 4px !important; }
+.srow .stepper button { width: 22px !important; font-size: 18px !important; }
+.srow .stepper input { font-size: 16px !important; }
+.srow .stepper.rpe input { color: var(--gold) !important; }
+.set2.now .srow .stepper.rpe input { color: #ffffff !important; }
+.srow .ok { font-size: 18px !important; }
+.set2.now { padding-left: 6px !important; padding-right: 6px !important; }

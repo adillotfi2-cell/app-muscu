@@ -118,6 +118,8 @@ function defaults() {
       goal: 'recomposition',
       step: 0.25,
       kgButtonStep: 1,
+      rest: 90,
+      bigTimer: false,
       secondaryWeight: 0,
       autoWarmup: false,
       wakeLock: true,

@@ -488,18 +488,20 @@ function exerciseCard(ex, ei) {
           }
           return `<div class="swp"><i class="swl">🗑 Supprimer</i><i class="swr">Supprimer 🗑</i><button class="setmini" data-a="setOpen" data-ei="${ei}" data-si="${si}" data-swipe="setSwipeDel" data-label="${label}"><span class="sm-n">${label}</span><span>✔ ${s.lr ? 'D ' : ''}${fmtKg(s.kg)} kg × ${s.reps}${timed ? ' s' : ''}${s.lr ? ` · G ${fmtKg(s.Lkg)} × ${s.Lreps}` : ''}${s.rpe !== '' && s.rpe != null ? ` <span class="muted">@${fmtKg(s.rpe)}</span>` : ''}${s.pr ? ' 🏆' : ''}</span><span class="muted">✎</span></button></div>`;
         }
+        if (!s.done && s.rpe === '' && s.target?.rpe != null) s.rpe = +s.target.rpe; // RPE prévu affiché d'office, modifiable
         return `<div class="swp"><i class="swl">🗑 Supprimer</i><i class="swr">Supprimer 🗑</i><div class="set2 ${s.done ? 'done' : ''} ${isCur && si === curSet ? 'now' : ''} ${s.type} ${s.kind && s.kind !== 'normal' ? 'k-' + s.kind : ''}" data-swipe="setSwipeDel" data-ei="${ei}" data-si="${si}" data-label="${label}">
           <div class="srow">
             <button class="n" ${isW ? '' : `data-a="setKind" data-ei="${ei}" data-si="${si}"`}>${label}${s.kind && s.kind !== 'normal' ? `<i>${KINDS[s.kind]}</i>` : uni && s.lr ? '<i>D</i>' : ''}</button>
             <div class="stepper"><button data-a="step" data-k="kg" data-d="-1" data-ei="${ei}" data-si="${si}">−</button><input inputmode="decimal" data-f="set.kg" data-ei="${ei}" data-si="${si}" value="${dec(s.kg)}" placeholder="${rec?.kg != null ? fmtKg(rec.kg) : 'kg'}"><button data-a="step" data-k="kg" data-d="1" data-ei="${ei}" data-si="${si}">+</button><span class="u">kg</span></div>
             <div class="stepper"><button data-a="step" data-k="reps" data-d="-1" data-ei="${ei}" data-si="${si}">−</button><input inputmode="numeric" data-f="set.reps" data-ei="${ei}" data-si="${si}" value="${esc(s.reps)}" placeholder="${rec ? rec.reps : ''}"><button data-a="step" data-k="reps" data-d="1" data-ei="${ei}" data-si="${si}">+</button><span class="u">${timed ? 'sec' : 'reps'}</span></div>
+            <div class="stepper rpe"><button data-a="step" data-k="rpe" data-d="-1" data-ei="${ei}" data-si="${si}">−</button><input inputmode="decimal" data-f="set.rpe" data-ei="${ei}" data-si="${si}" value="${dec(s.rpe)}" placeholder="–"><button data-a="step" data-k="rpe" data-d="1" data-ei="${ei}" data-si="${si}">+</button><span class="u">RPE</span></div>
             <button class="ok" data-a="validate" data-ei="${ei}" data-si="${si}">✓</button>
           </div>
           ${uni && s.lr ? `<div class="srow lrow">
             <span class="n side">G</span>
             <div class="stepper"><button data-a="step" data-k="Lkg" data-d="-1" data-ei="${ei}" data-si="${si}">−</button><input inputmode="decimal" data-f="set.Lkg" data-ei="${ei}" data-si="${si}" value="${dec(s.Lkg)}" placeholder="${s.kg !== '' ? fmtKg(s.kg) : 'kg'}"><button data-a="step" data-k="Lkg" data-d="1" data-ei="${ei}" data-si="${si}">+</button><span class="u">kg gauche</span></div>
             <div class="stepper"><button data-a="step" data-k="Lreps" data-d="-1" data-ei="${ei}" data-si="${si}">−</button><input inputmode="numeric" data-f="set.Lreps" data-ei="${ei}" data-si="${si}" value="${esc(s.Lreps ?? '')}" placeholder="${s.reps !== '' ? s.reps : ''}"><button data-a="step" data-k="Lreps" data-d="1" data-ei="${ei}" data-si="${si}">+</button><span class="u">${timed ? 'sec' : 'reps'} gauche</span></div>
-            <span></span>
+            <span></span><span></span>
           </div>` : ''}
           <div class="sinfo">
             ${uni ? `<button class="lrchip ${s.lr ? 'on' : ''}" data-a="lrTog" data-ei="${ei}" data-si="${si}">${s.lr ? 'Droite ≠ gauche' : 'Droite = gauche'}</button>` : ''}
@@ -507,9 +509,8 @@ function exerciseCard(ex, ei) {
             ${prev && !rec ? `<span class="prev small">Dernière fois : <b>${fmtKg(prev.kg)} × ${prev.reps}</b>${prev.rpe !== '' && prev.rpe != null ? ' @' + fmtKg(prev.rpe) : ''}</span>` : ''}
             ${s.pr ? `<span class="pr small">🏆 Record</span>` : ''}
           </div>
-          ${ui.sxOpen?.has(s) || s.note ? '' : `<button class="sxline" data-a="sxTog" data-ei="${ei}" data-si="${si}">RPE ${dec(s.rpe) || dec(s.target.rpe ?? '') || '–'} · repos ${fmtRest(+s.rest || 0)} · note <i>✎</i></button>`}
+          ${ui.sxOpen?.has(s) || s.note ? '' : `<button class="sxline" data-a="sxTog" data-ei="${ei}" data-si="${si}">repos ${fmtRest(+s.rest || 0)} · note <i>✎</i></button>`}
           <div class="sx" ${ui.sxOpen?.has(s) || s.note ? '' : 'hidden'}>
-            <label>RPE<input inputmode="decimal" data-f="set.rpe" data-ei="${ei}" data-si="${si}" value="${dec(s.rpe)}" placeholder="${dec(s.target.rpe ?? '')}"></label>
             <label>Repos<span class="rstep"><button data-a="restStep" data-d="-15" data-ei="${ei}" data-si="${si}">−</button><b>${fmtRest(+s.rest || 0)}</b><button data-a="restStep" data-d="15" data-ei="${ei}" data-si="${si}">+</button></span></label>
             <input class="note" data-f="set.note" data-ei="${ei}" data-si="${si}" value="${esc(s.note)}" placeholder="Note série ${label}">
           </div>
@@ -520,6 +521,12 @@ function exerciseCard(ex, ei) {
     ${ex.note || ui.exNote?.has(ex) ? `<textarea class="small" data-f="ex.note" data-ei="${ei}" placeholder="Note exercice">${esc(ex.note)}</textarea>` : ''}
     </div>
   </div>`;
+}
+
+// Repos des réglages appliqué à tous les programmes et aux séries pas encore faites (l'historique ne change pas)
+function applyRest(S, v) {
+  for (const p of S.programs) for (const e of p.exercises || []) for (const t of e.sets || []) t.rest = v;
+  for (const e of S.active?.exercises || []) for (const x of e.sets || []) if (!x.done && x.type !== 'warmup' && !(x.kind && x.kind !== 'normal')) { x.rest = v; if (x.target) x.target.rest = v; }
 }
 
 // Tableau « dernière fois / aujourd'hui » série par série, et la règle pour monter la charge
@@ -598,7 +605,7 @@ const fmtClock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 // msg = { kind: 'next' | 'last' | 'done' | 'end', title, text }
 function startTimer(seconds, label, msg) {
   if (!S.active || !(seconds > 0)) return;
-  S.active.timer = { end: Date.now() + seconds * 1000, total: seconds, label, msg, fired: false, big: true };
+  S.active.timer = { end: Date.now() + seconds * 1000, total: seconds, label, msg, fired: false, big: !!S.settings.bigTimer };
   save();
   updateTimer();
 }
@@ -1248,6 +1255,8 @@ function viewSettings() {
     <label>Objectif<select data-f="st.goal">${[['recomposition', 'Recomposition'], ['masse', 'Prise de masse'], ['seche', 'Sèche'], ['force', 'Force']].map(([k, n]) => `<option value="${k}" ${st.goal === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     <label>Plus petit écart de charge (kg) — pour les conseils<input inputmode="decimal" data-f="st.step" value="${st.step}"></label>
     <label>Pas des boutons − / + de la charge (kg)<input inputmode="decimal" data-f="st.kgButtonStep" value="${st.kgButtonStep ?? 1}"></label>
+    <label>Repos entre les séries (lancé tout seul après chaque série)<select data-f="st.rest">${[45, 60, 75, 90, 105, 120, 150, 180].map(v => `<option value="${v}" ${(+st.rest || 90) === v ? 'selected' : ''}>${fmtRest(v)}</option>`).join('')}</select></label>
+    <label class="chk"><input type="checkbox" data-f="st.bigTimer" ${st.bigTimer ? 'checked' : ''}> Afficher le grand minuteur en plein écran après chaque série (sinon, il tourne en petit en bas)</label>
     <label>Séries indirectes (muscles secondaires)<select data-f="st.secondaryWeight">${[[0, 'Non comptées'], [0.5, 'Comptent pour ½'], [1, 'Comptent pour 1']].map(([k, n]) => `<option value="${k}" ${st.secondaryWeight == k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     <label>Ta taille (cm) — pour la masse grasse<input inputmode="decimal" data-f="st.height" value="${st.height || ''}" placeholder="ex. 178"></label>
     <label>Début de semaine<select data-f="st.weekStart"><option value="1" ${st.weekStart == 1 ? 'selected' : ''}>Lundi</option><option value="0" ${st.weekStart == 0 ? 'selected' : ''}>Dimanche</option></select></label>
@@ -1417,7 +1426,8 @@ const actions = {
     if (s.kg === '' && rec?.kg != null) s.kg = rec.kg;
     if (s.reps === '' && rec?.reps != null) s.reps = rec.reps;
     if (s.reps === '') { info('Indique le nombre de répétitions.'); return; }
-    if ((s.rpe === '' || s.rpe == null) && s.type !== 'warmup' && s.target?.rpe != null) s.rpe = s.target.rpe; // le RPE affiché est celui qui est noté
+    if (s.rpe === '' || s.rpe == null) { info('Indique le RPE de la série.'); return; }
+    if (+s.rpe < 1 || +s.rpe > 10) { info('Le RPE va de 1 à 10.'); return; }
     if (s.lr) { if (s.Lkg === '' || s.Lkg == null) s.Lkg = s.kg; if (s.Lreps === '' || s.Lreps == null) s.Lreps = s.reps; }
     const now = Date.now();
     const prev = S.active.exercises.flatMap(e => e.sets).filter(x => x.done && x.doneAt).map(x => new Date(x.doneAt).getTime()).sort((a, b) => b - a)[0];
@@ -1457,8 +1467,9 @@ const actions = {
     const input = el.parentElement.querySelector('input');
     let v = s[k] === '' ? num(input.placeholder) : +s[k];
     if (v === '' || isNaN(v)) v = 0;
-    const inc = k === 'kg' || k === 'Lkg' ? (+S.settings.kgButtonStep || 1) : (findExercise(S, ex.exId).mode === 'time' ? 5 : 1);
+    const inc = k === 'kg' || k === 'Lkg' ? (+S.settings.kgButtonStep || 1) : k === 'rpe' ? 0.5 : (findExercise(S, ex.exId).mode === 'time' ? 5 : 1);
     v = Math.max(0, +(v + d * inc).toFixed(2));
+    if (k === 'rpe') v = Math.min(10, Math.max(1, v || (+s.target?.rpe || 8)));
     s[k] = v; input.value = dec(v);
     save();
   },
@@ -2033,7 +2044,8 @@ function onField(e) {
     case 'p': prog(el.dataset.pid)[key] = val; break;
     case 'pe': prog(el.dataset.pid).exercises[+el.dataset.ei][key] = val; break;
     case 'ps': { const s = prog(el.dataset.pid).exercises[+el.dataset.ei].sets[+el.dataset.si]; s[key] = key === 'note' ? val : (num(val) === '' ? s[key] : num(val)); break; }
-    case 'st': S.settings[key] = ['step', 'secondaryWeight', 'weekStart', 'kgButtonStep', 'height', 'maxStreak'].includes(key) ? (num(val) || (key === 'step' ? 0.25 : 0)) : val; if (!live) { save(); render(); } break;
+    case 'st': S.settings[key] = ['step', 'secondaryWeight', 'weekStart', 'kgButtonStep', 'height', 'maxStreak', 'rest'].includes(key) ? (num(val) || (key === 'step' ? 0.25 : 0)) : val;
+      if (key === 'rest') applyRest(S, +val || 90); if (!live) { save(); render(); } break;
     case 'rr': if (live) return; { const v = num(val); const [k, i] = key.split('_'); S.settings.repRange ||= { comp: [8, 10], iso: [10, 12] };
       if (v !== '' && v >= 1 && v <= 12) S.settings.repRange[k][+i] = v; else if (v > 12) toast('12 reps maximum'); const r = S.settings.repRange[k]; if (r[0] > r[1]) r.reverse(); } break;
     case 'hb': if (live) return; { const v = num(val); ((S.settings.habits ||= {})[key] ||= {}).goal = v === '' ? undefined : v; } break;
