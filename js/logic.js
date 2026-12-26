@@ -167,6 +167,13 @@ function roundStep(v, step, mode) {
   return +(f(v / step - 1e-9) * step).toFixed(2);
 }
 
+// Charge de la prochaine marche (double progression : +2,5 %, au moins un cran)
+export function nextLoad(S, kg) {
+  const step = S.settings.step || 0.25;
+  const k = roundStep(kg * 1.025, step, 'up');
+  return k > kg ? k : +(kg + step).toFixed(2);
+}
+
 export const e1rm = (kg, reps) => kg > 0 && reps > 0 ? kg * (1 + reps / 30) : 0;
 
 // Fourchette de reps par défaut d'un exercice (polyarticulaire / isolation)

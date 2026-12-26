@@ -10,7 +10,7 @@ import { lineChart, radarChart } from './charts.js';
 import {
   SLOTS, CHECKIN, ciPct, fmtCi, slotOf, fmtKg, fmtDate, fmtTime, fmtDT, fmtDur, fmtRest, checkinScore, doneWork,
   finishedSessions, weekBounds, cycleBounds, readiness, localDay, BIG_MUSCLES, volume, muscleState, statusOf, nextProgram, recoveryWarnings,
-  lastPerf, recommend, SUB_REASONS, isUni, equipOf, warmupRec, sessionStats, recapText, e1rm, CARDIO, cardioText, defaultTarget, machineSetup, setupText, SETUP_LABEL, CABLE_ACC,
+  lastPerf, recommend, nextLoad, SUB_REASONS, isUni, equipOf, warmupRec, sessionStats, recapText, e1rm, CARDIO, cardioText, defaultTarget, machineSetup, setupText, SETUP_LABEL, CABLE_ACC,
 } from './logic.js';
 
 let S = load();
@@ -470,6 +470,7 @@ function exerciseCard(ex, ei) {
     ${machineSetup(S, ex) ? `<button class="setupbtn ${setupText(S, ex) ? 'on' : ''}" data-a="exSetup" data-ei="${ei}"><span>${equipOf(S, ex) === 'P' ? '🔧' : '🪑'}</span><span>${setupText(S, ex) ? `<b>Réglage</b> ${esc(setupText(S, ex))}` : (equipOf(S, ex) === 'P' ? 'Noter le réglage de la poulie (hauteur, accessoire)' : 'Noter le réglage de la machine')}</span><i>✎</i></button>` : ''}
 </div>` : ''}`; })()}
     ${ex.pnote ? `<div class="pnote">📌 ${esc(ex.pnote)}</div>` : ''}
+    ${planBox(ex, e, lp, curSet)}
     <div class="sets">
       ${ex.sets.map((s, si) => {
         const rec = s.done ? null : recFor(ex, si);
@@ -521,6 +522,44 @@ function exerciseCard(ex, ei) {
   </div>`;
 }
 
+// Tableau « dernière fois / aujourd'hui » série par série, et la règle pour monter la charge
+function planBox(ex, e, lp, curSet) {
+  const timed = e.mode === 'time', u = timed ? 's' : '';
+  const ws = ex.sets.map((s, si) => ({ s, si })).filter(x => x.s.type !== 'warmup');
+  if (!ws.length) return '';
+  const t = ws[0].s.target || {}, lo = t.repsMin, hi = t.repsMax;
+  const prev = lp ? lp.sets : [];
+  const f = (kg, r) => kg === '' || kg == null || +kg === 0 && !(+r) ? '–' : `${+kg ? fmtKg(+kg) + ' × ' : ''}${r}${u}`;
+  let upToday = false, todayKg = null;
+  const rows = ws.map(({ s, si }, i) => {
+    const p = prev[i];
+    let today, cls = '';
+    if (s.done) { today = `✔ ${f(s.kg, s.reps)}`; cls = 'done'; if (todayKg == null) todayKg = +s.kg; }
+    else {
+      const r = recFor(ex, si);
+      today = r.kg != null ? `${fmtKg(r.kg)} × ${r.repsTxt === 'max' ? 'max' : r.reps}${u}` : `? × ${r.reps}${u}`;
+      if (todayKg == null && r.kg != null) todayKg = r.kg;
+      if (p && r.kg != null && r.kg > +p.kg + 0.001) upToday = true;
+      if (si === curSet) cls = 'cur';
+    }
+    let arrow = '';
+    if (p && !s.done) { const r = recFor(ex, si); arrow = r.kg != null && r.kg > +p.kg + 0.001 ? '<i class="up">▲ kg</i>' : r.kg != null && r.kg < +p.kg - 0.001 ? '<i class="dn">▼ kg</i>' : +r.reps > +p.reps ? `<i class="up">+${+r.reps - +p.reps}</i>` : '<i>=</i>'; }
+    return `<div class="pl-r ${cls}"><span class="pl-n">${i + 1}</span><span class="pl-p">${p ? f(p.kg, p.reps) : '–'}</span><span class="pl-t">${today}${arrow}</span></div>`;
+  }).join('');
+  const when = lp ? new Date(lp.session.start).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) : '';
+  let rule;
+  if (timed) rule = `Monte la difficulté quand tu tiens ${hi} s sur toutes les séries.`;
+  else if (todayKg == null || !(todayKg > 0)) rule = `Trouve une charge qui te permet ${lo} à ${hi} reps en gardant 2 reps en réserve (RPE 8).`;
+  else if (upToday) rule = `La charge monte aujourd'hui : tu as fait ${hi} reps sur toutes les séries la dernière fois. Repars à ${lo} reps et remonte vers ${hi}.`;
+  else rule = `Passe à <b>${fmtKg(nextLoad(S, todayKg))} kg</b> dès que tu fais <b>${hi} reps sur les ${ws.length} séries</b> (RPE 9 max). D'ici là, garde ${fmtKg(todayKg)} kg et ajoute 1 rep par série à chaque séance.`;
+  return `<div class="plan">
+    <div class="pl-r pl-h"><span class="pl-n">Série</span><span class="pl-p">${lp ? `Dernière fois${lp.other ? ` (${esc((lp.session.programName || '').split(' ')[0])})` : ''} · ${when}` : 'Dernière fois'}</span><span class="pl-t">Aujourd'hui</span></div>
+    ${rows}
+    ${!lp ? `<p class="pl-none">Première fois dans cette séance : pas encore de repère.</p>` : ''}
+    <p class="pl-rule">${rule}</p>
+  </div>`;
+}
+
 // Objectif de la série : charge × reps à viser, comparé à la dernière fois
 function goalCard(rec, s, ei, si, timed, isW) {
   const ref = rec.ref, u = timed ? 's' : 'reps';
@@ -535,14 +574,14 @@ function goalCard(rec, s, ei, si, timed, isW) {
   else if (rec.kg != null && rec.kg < rk - 0.001) { badge = `▼ ${fmtKg(Math.round((rec.kg - rk) * 100) / 100)} kg`; cls = 'down'; }
   else if (+rec.reps > rr) { badge = `▲ +${+rec.reps - rr} ${timed ? 's' : 'rep' + (+rec.reps - rr > 1 ? 's' : '')}`; cls = 'up'; }
   else { badge = '= on consolide'; cls = 'eq'; }
-  const reps = rec.repsTxt && rec.repsTxt !== String(rec.reps) ? rec.repsTxt : rec.reps;
+  const reps = rec.repsTxt === 'max' ? 'max' : rec.reps;
   const applied = (rec.kg == null || num(s.kg) === rec.kg) && String(s.reps) === String(rec.reps) && s.reps !== '';
-  const sub = isW ? '' : ref ? `${rec.other ? 'Repère en ' + esc(rec.other) : 'Dernière fois'} ${fmtKg(ref.kg)} × ${ref.reps}` : `Cible ${s.target.repsMin}-${s.target.repsMax} ${u}`;
+  const sub = isW ? '' : (ref ? `${rec.other ? 'Repère en ' + esc(rec.other) : 'Dernière fois'} ${fmtKg(ref.kg)} × ${ref.reps} · ` : '') + `fourchette ${s.target.repsMin}-${s.target.repsMax} ${u}`;
   return `<div class="goal ${cls} ${applied ? 'applied' : ''}">
     <div class="g-top"><span class="g-k">Objectif</span><span class="g-b">${badge}</span></div>
-    <div class="g-row"><div class="g-main">${rec.kg != null ? `<b>${fmtKg(rec.kg)}</b><small>kg</small><i>×</i>` : ''}<b>${reps}</b><small>${rec.repsTxt === 'max' ? '' : u}</small>${rec.kg == null && !isW ? '<em>charge à trouver</em>' : ''}</div>
-    <button class="g-go" data-a="applyRec" data-ei="${ei}" data-si="${si}">${applied ? '✓' : 'Viser'}</button></div>
-    <div class="g-sub">${sub}<button class="g-why-btn" data-a="goalWhy" data-ei="${ei}" data-si="${si}">Pourquoi ?</button></div>
+    <div class="g-main">${rec.kg != null ? `<b>${fmtKg(rec.kg)}</b><small>kg</small><i>×</i>` : ''}<b>${reps}</b><small>${rec.repsTxt === 'max' ? '' : u}</small>${rec.kg == null && !isW ? '<em>charge à trouver</em>' : ''}</div>
+    ${sub ? `<div class="g-sub">${sub}</div>` : ''}
+    <div class="g-acts"><button class="g-go" data-a="applyRec" data-ei="${ei}" data-si="${si}">${applied ? '✓ Rempli' : 'Remplir les cases'}</button><button class="g-why-btn" data-a="goalWhy" data-ei="${ei}" data-si="${si}">Pourquoi ?</button></div>
   </div>`;
 }
 
