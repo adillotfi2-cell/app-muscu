@@ -1244,3 +1244,81 @@ input::placeholder, textarea::placeholder { color: #5f584c; }
 .seg button.on { background: var(--red) !important; color: var(--txt) !important; }
 .pacts .btn { font-size: 11px !important; letter-spacing: .04em !important; padding-left: 2px !important; padding-right: 2px !important; min-width: 0; }
 .cal .day.today, .cal .today { border-color: var(--red2) !important; }
+
+/* =================================================================== v1.6 — Arsenal sur tous les écrans */
+:root { color-scheme: dark; }
+input[type=checkbox], input[type=radio] { accent-color: var(--red2); width: 18px; height: 18px; }
+/* Coins carrés partout, sauf ce qui doit rester rond */
+main [class] { border-radius: 0; }
+main .hole, main .medal, main .over-dot, main .wk-d b { border-radius: 50%; }
+
+/* En-tête de chaque écran : filet doré, repère de planche */
+header.top { position: relative; border-bottom: 1px solid var(--gold2); padding-bottom: 8px; margin-bottom: 16px; }
+header.top::after { content: attr(data-pl); position: absolute; right: 0; bottom: -7px; background: var(--bg); padding: 0 0 0 8px; font-family: var(--mono); font-size: 10px; letter-spacing: .14em; color: var(--gold); line-height: 13px; }
+header.top::before { content: ''; position: absolute; left: 0; bottom: -4px; width: 1px; height: 7px; background: var(--gold); }
+header.top .back { color: var(--gold); }
+header.top .muted.small { font-family: var(--mono); letter-spacing: .08em; color: var(--mut); }
+
+/* Cartes : repères d'angle dorés (sans pseudo-éléments, pour ne rien casser) */
+.card:not(.ex) {
+  background-color: rgba(14,12,10,.9);
+  background-image: linear-gradient(var(--gold), var(--gold)), linear-gradient(var(--gold), var(--gold)), linear-gradient(var(--gold), var(--gold)), linear-gradient(var(--gold), var(--gold));
+  background-size: 10px 1px, 1px 10px, 10px 1px, 1px 10px; background-position: 0 0, 0 0, 100% 100%, 100% 100%; background-repeat: no-repeat;
+}
+.card > b:first-child, .card > .row.sb > b:first-child { font-family: var(--serif); font-weight: 600; font-size: 19px; }
+fieldset { border: 1px solid #3a3124 !important; border-radius: 0 !important; }
+legend, label { color: var(--mut); }
+legend { font-family: var(--mono); letter-spacing: .1em; text-transform: uppercase; font-size: 11px; color: var(--gold); padding: 0 6px; }
+
+/* Tuiles de chiffres (bilan, historique, poids, exercice, mensurations) */
+.stats4 > div, .stats > div, .stat { background: transparent !important; border: 1px solid #3a3124 !important; box-shadow: none !important; }
+.stats4 b, .stats b, .stat b { font-family: var(--num) !important; font-weight: 400 !important; color: var(--txt); letter-spacing: .02em; }
+.stats4 span, .stats span, .stat span { font-family: var(--mono); letter-spacing: .06em; color: var(--mut); }
+.chart-head b, .bfbig { font-family: var(--num) !important; font-weight: 400; }
+.chart-svg .ax { fill: #6d6557; font-family: var(--mono); }
+.chart-head .up { color: var(--gold); } .chart-head .down { color: var(--bad); }
+
+/* Interrupteurs : glissière carrée */
+.sw i { background: #15120e !important; border: 1px solid #3a3124; border-radius: 0 !important; }
+.sw i::after { border-radius: 0 !important; background: #5f584c !important; top: 3px; left: 3px; width: 22px; height: 22px; }
+.sw input:checked + i { background: var(--red) !important; border-color: var(--red2); }
+.sw input:checked + i::after { background: var(--txt) !important; }
+.hb-ic, .dico { color: var(--gold); filter: none; }
+
+/* Check-in */
+.cv { font-family: var(--num) !important; font-weight: 400; color: var(--gold) !important; background: none !important; -webkit-text-fill-color: currentColor !important; font-size: 18px !important; }
+.cichip, .ciq button { border-radius: 0 !important; }
+
+/* Corps : légende de la carte */
+.legend .grad { border-radius: 0; height: 4px; background: linear-gradient(90deg, #2a251d, rgb(222,196,130), rgb(214,150,70), rgb(200,70,35), rgb(194,18,23)); }
+.legend .over-dot { background: rgb(150,0,20); box-shadow: 0 0 8px rgb(230,30,30); }
+.legend span { font-family: var(--mono); letter-spacing: .06em; }
+.statue { background: #050404; border: 1px solid #241f18; }
+.st-l { font-family: var(--mono) !important; color: var(--gold) !important; letter-spacing: .2em; }
+
+/* Historique : calendrier en grille */
+.cal button, .cal .d, .cal span[class] { border-radius: 0 !important; font-family: var(--mono); }
+
+/* Trophées : insignes */
+.trophy { background: rgba(14,12,10,.9) !important; border: 1px solid #3a3124 !important; box-shadow: none !important; }
+.trophy.got { border-color: var(--gold2) !important; }
+.trophy:not(.got) .medal { filter: grayscale(1) brightness(.6); }
+.trophy .tn, .trophy b { font-family: var(--serif); font-weight: 600; }
+.trophy .tier { font-family: var(--mono); letter-spacing: .14em; text-transform: uppercase; font-size: 11px; }
+.streak-card .big-n { font-family: var(--num); }
+
+/* Plus / listes */
+.li, .li-card { border-color: #241f18 !important; }
+.li b, .li-card b { font-family: var(--serif); font-weight: 600; font-size: 19px; }
+.kicker { font-family: var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--gold); font-size: 11px; }
+.recap, pre { background: #0b0a08 !important; border: 1px solid #3a3124 !important; border-radius: 0 !important; color: var(--txt) !important; font-family: var(--mono) !important; }
+.tag.ok { color: var(--gold); border-color: var(--gold); }
+#active-pill { background: var(--red) !important; color: var(--txt) !important; border: 1px solid var(--red2); border-radius: 0 !important; font-family: var(--mono); letter-spacing: .08em; box-shadow: none !important; }
+.stats4 > div, .stats > div, .bfscale, .bfz { border-radius: 0 !important; }
+.bfscale { height: 6px !important; }
+.bfz { background: #3a3124 !important; } .bfz.a { background: #8a7444 !important; } .bfz.f { background: var(--gold) !important; } .bfz.m { background: #d9733a !important; } .bfz.h { background: var(--red2) !important; }
+.mt-leg i.l1 { background: var(--warn); } .mt-leg i.l2 { background: var(--bad); }
+.statue .l1 { left: 10px; transform: none; } .statue .l2 { left: auto; right: 10px; transform: none; }
+.sheet [class], .dlg [class], #bigtimer [class]:not(.ring) { border-radius: 0; }
+.sheet .opt, .sheet .optbtn { background: transparent !important; border: 1px solid #3a3124 !important; }
+.sheet h3, .sheet .sh-t, .dlg h3 { font-family: var(--serif); font-weight: 600; }

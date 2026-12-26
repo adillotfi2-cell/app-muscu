@@ -47,6 +47,8 @@ function render() {
   const pill = document.getElementById('active-pill');
   pill.hidden = !S.active || r === 'session';
   if (S.active) pill.textContent = `● Séance en cours — ${S.active.programName.split(' — ')[0]}`;
+  const top = main.querySelector('header.top');
+  if (top) top.dataset.pl = 'PL. ' + String(Object.keys(routes).indexOf(r in routes ? r : '') + 1).padStart(2, '0');
   if (r === 'library') renderLibList();
   paintBodies(main);
   if (r !== 'photo-cam') stopCam();
@@ -767,7 +769,7 @@ function viewHistory(id) {
   for (const s of inMonth) { const st = sessionStats(S, s); sets += st.sets; ton += st.tonnage; dur += st.dur; }
   const weeks = Math.max(1, (Math.min(+m1, +now) - m0) / (7 * 864e5));
   const pIndex = id => Math.max(0, S.programs.findIndex(p => p.id === id));
-  const COLORS = ['#ff5a36', '#3ccf91', '#5aa9ff', '#f2c14e', '#c77dff', '#ff8fab', '#9fe8ff'];
+  const COLORS = ['#c21217', '#c9a961', '#ece4d2', '#8a7444', '#d9733a', '#7d8a6a', '#a0968a'];
   const offset = (m0.getDay() - (S.settings.weekStart ?? 1) + 7) % 7;
   const days = new Date(m0.getFullYear(), m0.getMonth() + 1, 0).getDate();
   const key = d => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
@@ -927,7 +929,7 @@ function weightCard() {
     ${a7 != null ? `<div class="small" style="margin-top:6px">Moyenne 7 jours : <b>${fmtKg(Math.round(a7 * 10) / 10)} kg</b>${trend != null ? ` · <span class="muted">${trend >= 0 ? '+' : ''}${fmtKg(Math.round(trend * 10) / 10)} kg vs semaine d'avant</span>` : ''}</div>` : ''}
     ${(() => { const c7 = finishedSessions(S).filter(x => Date.now() - new Date(x.start) < 7 * 864e5).flatMap(x => x.cardio || []);
       return `<div class="small" style="margin-top:4px">🫀 Cardio 7 derniers jours : <b>${c7.length ? `${c7.length} fois · ${fmtKg(c7.reduce((a, c) => a + (+c.min || 0), 0))} min` : 'aucun'}</b></div>`; })()}
-    ${pts.length >= 3 ? lineChart(pts, { unit: 'kg', color: '#5aa9ff', neutral: true, height: 90 }) : ''}
+    ${pts.length >= 3 ? lineChart(pts, { unit: 'kg', color: '#c9a961', neutral: true, height: 90 }) : ''}
   </div>`;
 }
 // ------------------------------------------------------------------ Poids : la courbe des pesées
@@ -956,7 +958,7 @@ function viewWeight() {
   </div>
   <div class="card">
     <div class="seg wide">${[[7, '7 j'], [30, '30 j'], [90, '3 mois'], ['all', 'Tout']].map(([k, n]) => `<button class="${per === k ? 'on' : ''}" data-a="wPer" data-v="${k}">${n}</button>`).join('')}</div>
-    ${lineChart(inP.map(m => ({ x: m.date, y: +m.weight })), { unit: 'kg', color: '#5aa9ff', neutral: true, height: 200 })}
+    ${lineChart(inP.map(m => ({ x: m.date, y: +m.weight })), { unit: 'kg', color: '#c9a961', neutral: true, height: 200 })}
     ${inP.length >= 2 ? `<p class="small">Sur la période : <b>${fmtKg(inP[0].weight)} → ${fmtKg(inP.at(-1).weight)} kg</b> ${sg(+inP.at(-1).weight - +inP[0].weight)} · 🫀 cardio ${c.length ? `${c.length} fois, ${fmtKg(c.reduce((a, x) => a + (+x.min || 0), 0))} min` : 'aucun'}</p>` : ''}
     <p class="muted small">Le poids du matin bouge facilement de 0,5 à 1 kg d'un jour à l'autre (eau, sel, repas). Fie-toi surtout à la moyenne sur 7 jours.</p>
   </div>
@@ -1017,7 +1019,7 @@ function viewMeasures() {
     <a class="btn sm" href="assets/rappel-mensurations.ics" target="_blank" rel="noopener">📅 Ajouter au Calendrier</a></div>
   <div class="card"><div class="row sb"><b>Évolution</b>
     <select data-f="mm.metric" style="width:auto">${[['bf', 'Masse grasse %'], ['weight', 'Poids'], ...MEASURES.map(([k, n]) => [k, n])].map(([k, n]) => `<option value="${k}" ${metric === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
-    ${lineChart(series, { unit: metric === 'bf' ? '%' : metric === 'weight' ? 'kg' : 'cm', color: '#5aa9ff', neutral: true })}</div>
+    ${lineChart(series, { unit: metric === 'bf' ? '%' : metric === 'weight' ? 'kg' : 'cm', color: '#c9a961', neutral: true })}</div>
   <div class="card"><b>Fiches précédentes</b>${full.length ? full.map(m => { const x = analyse(m, height, weightNear(m.date)); return `<details class="mhist"><summary class="row sb small"><span>${new Date(m.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}</span><span>${x.bf != null ? fmtKg(x.bf) + ' %' : ''} · ventre ${fmtKg(m.waist)} cm</span></summary>
       ${MEASURES.filter(([k]) => +m[k] > 0).map(([k, n]) => `<div class="row sb small"><span class="muted">${n}</span><span>${fmtKg(m[k])} cm</span></div>`).join('')}${m.note ? `<div class="muted small">${esc(m.note)}</div>` : ''}
       <button class="btn sm ghost" data-a="mDel" data-id="${m.id}">Supprimer cette fiche</button></details>`; }).join('') : '<p class="muted small">Aucune fiche pour l\'instant.</p>'}</div>`;
@@ -1155,7 +1157,7 @@ function viewExercise(id) {
   ${e.custom ? `<div class="row"><a class="btn sm ghost" href="#/exercise-edit/${e.id}">Modifier</a><button class="btn sm ghost danger" data-a="exCustomDel" data-id="${e.id}">Supprimer</button></div>` : ''}</div>
   <div class="card"><b>Progression</b>
     <div class="seg wide">${[['e', '1RM estimé'], ['kg', 'Charge max'], ['vol', 'Volume']].map(([k, n]) => `<button class="${metric === k ? 'on' : ''}" data-a="exMetric" data-v="${k}">${n}</button>`).join('')}</div>
-    ${lineChart(pts.map(p => ({ x: p.x, y: metric === 'e' ? Math.round(p.e * 10) / 10 : p[metric] })), { unit: 'kg', color: metric === 'vol' ? '#5aa9ff' : '#ff8a3d' })}
+    ${lineChart(pts.map(p => ({ x: p.x, y: metric === 'e' ? Math.round(p.e * 10) / 10 : p[metric] })), { unit: 'kg', color: metric === 'vol' ? '#c21217' : '#c9a961' })}
     ${best ? `<div class="stats4"><div><b>${fmtKg(Math.round(best.e * 10) / 10)}</b><span>meilleur 1RM est.</span></div><div><b>${fmtKg(heaviest.kg)}</b><span>charge max</span></div><div><b>${pts.length}</b><span>séances</span></div><div><b>${fmtDate(pts[pts.length - 1].x).split(' ')[1]}</b><span>dernière fois</span></div></div>` : ''}
     <p class="muted small">1RM estimé = charge × (1 + reps / 30), formule d'Epley : une estimation, pas un vrai maximum.</p>
   </div>
@@ -1203,7 +1205,7 @@ function viewTrophies() {
   const streak = weekStreak(S, 4);
   return `<header class="top"><a href="#/more" class="back">‹</a><h1>Trophées</h1></header>
   <div class="card streak-card"><div class="flame">🔥</div><div><div class="big-n">${streak.current}</div><div class="muted small">semaine(s) d'affilée à 4 séances ou plus · record ${streak.best}</div></div></div>
-  <div class="trophies">${tr.map(t => `<div class="trophy ${t.level ? 'got' : ''}" style="--c:${t.tier ? t.tier.color : '#3a3f4b'}">
+  <div class="trophies">${tr.map(t => `<div class="trophy ${t.level ? 'got' : ''}" style="--c:${t.tier ? t.tier.color : '#2e281f'}">
     <div class="medal">${t.icon}</div>
     <b>${esc(t.name)}</b>
     <div class="tier">${t.tier ? t.tier.name : 'À débloquer'}</div>

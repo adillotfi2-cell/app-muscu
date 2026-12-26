@@ -6,13 +6,13 @@ const IDS = [null, null, 'pecs', 'delt_ant', 'delt_lat', 'delt_post', 'biceps', 
 const W = 1000, H = 774;
 
 const STOPS = [
-  [0, [255, 214, 120]],
-  [0.4, [255, 170, 60]],
-  [0.75, [255, 95, 40]],
-  [1, [235, 30, 45]],
+  [0, [222, 196, 130]],
+  [0.4, [214, 150, 70]],
+  [0.75, [200, 70, 35]],
+  [1, [194, 18, 23]],
 ];
 export function heatColor(ratio, over) {
-  if (over) return [150, 0, 60];
+  if (over) return [150, 0, 20];
   const r = Math.max(0, Math.min(1, ratio));
   for (let i = 1; i < STOPS.length; i++) {
     if (r <= STOPS[i][0]) {
@@ -95,7 +95,7 @@ export function paintBodies(root = document) {
         const over = c && c[0] === 150 && c[1] === 0;
         if (id === selId || over) {
           hasPulse = true;
-          const g = id === selId ? [255, 236, 200] : [255, 40, 90];
+          const g = id === selId ? [236, 214, 160] : [230, 30, 30];
           p[j] = g[0]; p[j + 1] = g[1]; p[j + 2] = g[2]; p[j + 3] = Math.round(120 + 110 * lum);
         }
       }
