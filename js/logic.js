@@ -662,7 +662,11 @@ const perfOf = ex => {
 };
 // Courbe de progression d'une séance (S1 avec S1) : tonnage par séance et meilleure série de chaque exercice
 export function seanceSeries(S, pid) {
-  const ss = finishedSessions(S).filter(s => s.programId === pid).reverse();
+  // seuls les exercices du programme actuel de la séance comptent : si le programme change, l'ancien contenu disparaît de la courbe
+  const P = S.programs.find(p => p.id === pid), keep = new Set((P?.exercises || []).map(e => e.exId));
+  const from = P?.ignoreBefore ? new Date(P.ignoreBefore) : null;
+  const ss = finishedSessions(S).filter(s => s.programId === pid && (!from || new Date(s.start) >= from)).reverse()
+    .map(s => ({ ...s, exercises: s.exercises.filter(e => keep.has(e.exId)) })).filter(s => s.exercises.some(e => perfOf(e)));
   const ton = ss.map(s => ({ x: s.start, y: Math.round(sessionStats(S, s).tonnage) })).filter(p => p.y > 0);
   const ex = {};
   for (const s of ss) for (const e of s.exercises) { const p = perfOf(e); if (p) (ex[e.exId] ||= []).push({ x: s.start, kg: +p.top.kg || 0, reps: +p.top.reps, e1: p.best }); }
