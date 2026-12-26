@@ -1477,3 +1477,13 @@ main.reorder .card.ex.lift { box-shadow: 0 0 0 2px #ffffff, 0 18px 50px rgba(0,0
 .pg-v em.dn { color: var(--red2); }
 .pg-note { margin: 10px 0 0; font-size: 12px; line-height: 1.4; color: var(--mut); }
 .pg-row.none .pg-n { color: var(--mut); }
+
+/* =================================================================== v1.14 — Accueil : Ma journée, séances repliées */
+.tdy-head > div:first-child { flex: 1; min-width: 0; }
+.tdy-day { flex: none; margin-right: 8px; background: var(--card); border: 1px solid #2a241b; color: var(--txt); font-size: 13.5px; padding: 9px 11px; border-radius: 0; white-space: nowrap; }
+.tdy-day b { font-family: var(--num); font-weight: 400; color: var(--gold); margin-left: 4px; }
+.tdy-day.on { border-color: var(--gold); }
+.daypanel { margin: 8px 0 14px; }
+.daypanel > .btn { width: 100%; margin-top: 8px; }
+.pg-go { display: block; text-align: center; margin: 12px 0 4px; }
+.tdy-date { font-size: 19px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

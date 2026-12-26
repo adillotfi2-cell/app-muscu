@@ -225,16 +225,16 @@ function spark(v) {
 function boardHTML() {
   const sn = p => esc(p.name.split(' — ')[0]);
   const withData = S.programs;
-  if (!S.programs.some(p => seanceSeries(S, p.id).n > 0)) return `<section class="board"><p class="bd-empty">Fais ta première séance : la courbe de ta progression s'affichera ici, séance par séance.</p></section>`;
   const nx = nextProgram(S);
-  if (!withData.some(p => p.id === ui.hp)) ui.hp = nx?.id || S.programs[0].id;
+  const chips = `<div class="pg-chips">${withData.map(p => `<button class="${p.id === ui.hp && ui.hpOpen ? 'on' : ''}" data-a="hpSel" data-pid="${p.id}">${sn(p)}${p.id === nx?.id ? '<i>du jour</i>' : ''}</button>`).join('')}</div>`;
+  if (!ui.hpOpen || !withData.some(p => p.id === ui.hp)) return `<section class="board pg">${chips}</section>`;
   const P = prog(ui.hp), D = seanceSeries(S, ui.hp);
   const ids = [...new Set(P.exercises.map(e => e.exId))]; // le programme réel, dans son ordre, même les exercices pas encore faits
   if (ui.hx && !D.ex[ui.hx]) ui.hx = null;
   const X = ui.hx && D.ex[ui.hx];
   const chart = !D.n ? `<p class="bd-sub">Pas encore de ${sn(P)} enregistrée avec ce programme : la courbe démarrera après ta prochaine ${sn(P)}.</p>` : X ? lineChart(X.map(p => ({ x: p.x, y: p.kg })), { unit: 'kg', height: 150 }) : lineChart(D.ton, { unit: 'kg', height: 150 });
   return `<section class="board pg">
-    <div class="pg-chips">${withData.map(p => `<button class="${p.id === ui.hp ? 'on' : ''}" data-a="hpSel" data-pid="${p.id}">${sn(p)}${p.id === nx?.id ? '<i>du jour</i>' : ''}</button>`).join('')}</div>
+    ${chips}
     <div class="pg-card">
       <p class="pg-k">${X ? `${esc(findExercise(S, ui.hx).name)}<span>charge de ta meilleure série, en ${sn(P)}</span>` : `${esc(P.name)}<span>${D.n ? `tonnage des exercices du programme actuel, ${D.n} fois` : "programme actuel"}</span>`}</p>
       ${chart}
@@ -244,6 +244,7 @@ function boardHTML() {
       if (!h) return `<div class="pg-row none"><span class="pg-n">${esc(findExercise(S, id).name)}</span><svg class="spk" viewBox="0 0 64 22"></svg><span class="pg-v"><em>pas encore fait</em></span></div>`;
       const f = h[0], l = h[h.length - 1], dk = l.kg - f.kg;
       return `<button class="pg-row ${id === ui.hx ? 'on' : ''}" data-a="hxSel" data-ex="${id}"><span class="pg-n">${esc(findExercise(S, id).name)}</span>${spark(h.map(p => p.e1))}<span class="pg-v"><b>${fmtKg(l.kg)} × ${l.reps}</b><em class="${h.length < 2 ? '' : dk > 0 || (dk === 0 && l.reps > f.reps) ? 'up' : dk < 0 || l.reps < f.reps ? 'dn' : ''}">${h.length < 2 ? '1re fois' : dk ? (dk > 0 ? '+' : '−') + fmtKg(Math.abs(dk)) + ' kg' : (l.reps - f.reps > 0 ? '+' : l.reps < f.reps ? '−' : '±') + Math.abs(l.reps - f.reps) + ' rep'}</em></span></button>`; }).join('')}
+      <a class="btn big pg-go" href="#/checkin/${P.id}">Commencer ${sn(P)}</a>
       <p class="pg-note">Exercices de ton programme actuel de ${sn(P)}, dans l'ordre. Écarts depuis la première fois. Touche un exercice pour voir sa courbe.</p></div>
   </section>`;
 }
@@ -269,11 +270,14 @@ function viewHome() {
   <header class="tdy-head">
     <div><p class="tdy-date">${now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
     </div>
+    <button class="tdy-day ${ui.dayOpen ? 'on' : ''}" data-a="dayTog">📝 Ma journée <b>${sc.done}/${sc.total}</b></button>
     <a class="tdy-gear" href="#/settings" aria-label="Réglages"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a>
   </header>
 
+  ${ui.dayOpen ? `<section class="habits daypanel"><div class="sec-h"><h3>Ta journée</h3><a href="#/habits">Modifier</a></div>${list.map(x => habitRow(x, day, ctx)).join('')}<button class="btn ghost sm" data-a="dayTog">Fermer</button></section>` : ''}
   ${weekRings()}
   ${boardHTML()}
+  ${musclesTodayCard()}
 
   ${ios && !isStandalone() ? `<div class="card info">📲 Pour installer l'app : bouton <b>Partager</b> de Safari, puis <b>Sur l'écran d'accueil</b>.</div>` : ''}
   ${S.active ? `<a class="sess live" href="#/session"><div><p class="sess-k">Séance en cours</p><h2>${esc(S.active.programName)}</h2><p class="muted small">Commencée à ${fmtTime(S.active.start)}</p></div><span class="sess-go">Reprendre</span></a>` : ''}
@@ -288,12 +292,6 @@ function viewHome() {
       <div class="sess-alt"><button data-a="restToday">Prendre un jour de repos</button><details><summary>Autre séance</summary>${S.programs.map(p => `<a class="li" href="#/checkin/${p.id}">${esc(p.name)}</a>`).join('')}</details></div>` : ''}
     </section>` : ''}
 
-  <section class="habits">
-    <div class="sec-h"><h3>Ta journée</h3><a href="#/habits">Modifier</a></div>
-    ${list.map(x => habitRow(x, day, ctx)).join('')}
-  </section>
-
-  ${musclesTodayCard()}
 
   <section class="card cyc">
     <div class="sec-h"><h3>${cb ? 'Volume du cycle' : 'Volume de la semaine'}</h3><a href="#/body">Détail</a></div>
@@ -1384,7 +1382,8 @@ const move = (arr, i, d) => { const j = i + d; if (j < 0 || j >= arr.length) ret
 
 let shootBusy = false;
 const actions = {
-  hpSel(el) { ui.hp = el.dataset.pid; ui.hx = null; render(); },
+  dayTog() { ui.dayOpen = !ui.dayOpen; render(); if (ui.dayOpen) scrollTo({ top: 0, behavior: 'smooth' }); },
+  hpSel(el) { const id = el.dataset.pid; ui.hpOpen = !(ui.hpOpen && ui.hp === id); ui.hp = id; ui.hx = null; render(); },
   hxSel(el) { ui.hx = el.dataset.ex || null; render(); if (ui.hx) document.querySelector('.pg-card')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); },
   ci(el) { ui.checkin[el.dataset.k] = +el.dataset.v; render(); },
   hbInfo(el) { const h = HABITS.find(x => x.id === el.dataset.id); if (h) info(`${h.icon} ${h.name} : ${h.why}`); },
