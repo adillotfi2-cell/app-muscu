@@ -454,9 +454,10 @@ function exerciseCard(ex, ei) {
   const works = ex.sets.filter(x => x.type !== 'warmup'), wd = works.filter(x => x.done);
   const t0 = works[0]?.target;
   const fold = wd.length ? `✔ ${wd.length}/${works.length} · ${wd.map(x => `${fmtKg(x.kg)}×${x.reps}`).join(', ')}` : `${works.length} série${works.length > 1 ? 's' : ''}${t0 && t0.repsMin != null ? ` · ${t0.repsMin}-${t0.repsMax} ${e.mode === 'time' ? 's' : 'reps'}` : ''}`;
-  return `<div class="card ex ${allDone ? 'complete' : ''} ${open ? 'open' : 'closed'}" id="ex${ei}" data-ei="${ei}">
+  const isCur = ei === curExIndex(S.active);
+  return `<div class="card ex ${allDone ? 'complete' : ''} ${open ? 'open' : 'closed'} ${isCur ? 'cur' : ''}" id="ex${ei}" data-ei="${ei}">
     <div class="exhead" data-a="exToggle" data-ei="${ei}">
-    <div class="muted small exn">Exercice ${ei + 1} sur ${total}${allDone ? ', terminé' : ''}</div>
+    <div class="muted small exn">${isCur ? '● En cours · ' : ''}Exercice ${ei + 1} sur ${total}${allDone ? ', terminé' : ''}</div>
     <div class="row sb"><div class="exttl"><b>${esc(e.name)}</b> ${ex.optional ? '<span class="tag">facultatif</span>' : ''}
       ${ex.remplace ? `<div class="subtag">⇄ Remplace ${esc(findExercise(S, ex.remplace).name)}${ex.raison ? ' · ' + SUB_REASONS[ex.raison] : ''}</div>` : ''}
       <div class="muted small">${open ? muscleNames((ex.remplace ? findExercise(S, ex.remplace) : e).primary) : esc(fold)}</div></div>
@@ -487,7 +488,7 @@ function exerciseCard(ex, ei) {
           }
           return `<div class="swp"><i class="swl">🗑 Supprimer</i><i class="swr">Supprimer 🗑</i><button class="setmini" data-a="setOpen" data-ei="${ei}" data-si="${si}" data-swipe="setSwipeDel" data-label="${label}"><span class="sm-n">${label}</span><span>✔ ${s.lr ? 'D ' : ''}${fmtKg(s.kg)} kg × ${s.reps}${timed ? ' s' : ''}${s.lr ? ` · G ${fmtKg(s.Lkg)} × ${s.Lreps}` : ''}${s.rpe !== '' && s.rpe != null ? ` <span class="muted">@${fmtKg(s.rpe)}</span>` : ''}${s.pr ? ' 🏆' : ''}</span><span class="muted">✎</span></button></div>`;
         }
-        return `<div class="swp"><i class="swl">🗑 Supprimer</i><i class="swr">Supprimer 🗑</i><div class="set2 ${s.done ? 'done' : ''} ${s.type} ${s.kind && s.kind !== 'normal' ? 'k-' + s.kind : ''}" data-swipe="setSwipeDel" data-ei="${ei}" data-si="${si}" data-label="${label}">
+        return `<div class="swp"><i class="swl">🗑 Supprimer</i><i class="swr">Supprimer 🗑</i><div class="set2 ${s.done ? 'done' : ''} ${isCur && si === curSet ? 'now' : ''} ${s.type} ${s.kind && s.kind !== 'normal' ? 'k-' + s.kind : ''}" data-swipe="setSwipeDel" data-ei="${ei}" data-si="${si}" data-label="${label}">
           <div class="srow">
             <button class="n" ${isW ? '' : `data-a="setKind" data-ei="${ei}" data-si="${si}"`}>${label}${s.kind && s.kind !== 'normal' ? `<i>${KINDS[s.kind]}</i>` : uni && s.lr ? '<i>D</i>' : ''}</button>
             <div class="stepper"><button data-a="step" data-k="kg" data-d="-1" data-ei="${ei}" data-si="${si}">−</button><input inputmode="decimal" data-f="set.kg" data-ei="${ei}" data-si="${si}" value="${dec(s.kg)}" placeholder="${rec?.kg != null ? fmtKg(rec.kg) : 'kg'}"><button data-a="step" data-k="kg" data-d="1" data-ei="${ei}" data-si="${si}">+</button><span class="u">kg</span></div>

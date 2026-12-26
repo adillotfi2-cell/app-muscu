@@ -1381,3 +1381,25 @@ legend { font-family: var(--mono); letter-spacing: .1em; text-transform: upperca
 input[data-f$=".name"] { padding-left: 10px !important; padding-right: 8px !important; text-overflow: ellipsis; }
 .pl-p em { font-style: normal; color: var(--gold); }
 .pl-r { grid-template-columns: 34px minmax(0, 1.1fr) minmax(0, 1fr) !important; font-size: 13px !important; }
+
+/* =================================================================== v1.9 — Exercice et série en cours en blanc */
+/* Exercice en cours : contour ivoire, titre blanc */
+.card.ex.cur { border: 1px solid #ece4d2 !important; background-color: #13110e !important; box-shadow: 0 0 0 1px rgba(236,228,210,.18), 0 10px 30px rgba(0,0,0,.5); }
+.card.ex.cur:before, .card.ex.cur:after { border-color: #ffffff !important; }
+.card.ex.cur .exn { color: #ece4d2 !important; }
+.card.ex.cur .exttl b { color: #ffffff; }
+.card.ex:not(.cur) { opacity: .82; }
+/* Série en cours : blanc pur, plus marqué */
+.set2.now { position: relative; background: rgba(255,255,255,.07); outline: 2px solid #ffffff; outline-offset: 4px; padding: 6px 0 4px; margin: 6px 0 10px; }
+.set2.now .srow .n { color: #ffffff !important; }
+.set2.now .stepper { border-color: #ffffff !important; background: #1c1a16 !important; }
+.set2.now .stepper input { color: #ffffff !important; }
+.set2.now .stepper input::placeholder { color: #bfb6a3 !important; }
+.set2.now .stepper button { color: #ffffff !important; }
+/* Tableau et bande du haut : même repère */
+.pl-r.cur { background: rgba(255,255,255,.10) !important; box-shadow: inset 3px 0 0 #ffffff !important; }
+.pl-r.cur .pl-n, .pl-r.cur .pl-t { color: #ffffff !important; }
+.strip .chip.cur { border-color: #ece4d2 !important; color: #ffffff !important; background: #1c1a16 !important; }
+.strip .chip.cur .i { border-color: #ffffff !important; color: #ffffff !important; }
+.set2.now { outline: none !important; box-shadow: inset 0 0 0 2px #ffffff; padding: 10px 8px 6px !important; margin: 4px 0 8px !important; }
+.set2.now .srow { grid-template-columns: 16px minmax(0, 1fr) minmax(0, 1fr) 44px !important; }
