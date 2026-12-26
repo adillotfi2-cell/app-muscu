@@ -65,9 +65,9 @@ export function volume(S, from, to, includeActive = true) {
     for (const ex of s.exercises) {
       const n = ex.noVolume ? 0 : doneWork(ex).length;
       if (!n) continue;
-      const e = findExercise(S, ex.exId);
-      for (const m of e.primary) { vol[m] += n; detail[m][e.name] = (detail[m][e.name] || 0) + n; }
-      if (w2) for (const m of e.secondary) { vol[m] += n * w2; detail[m][e.name] = (detail[m][e.name] || 0) + n * w2; }
+      const e = findExercise(S, ex.exId), mu = ex.remplace ? findExercise(S, ex.remplace) : e; // remplacement : muscles de l'original
+      for (const m of mu.primary) { vol[m] += n; detail[m][e.name] = (detail[m][e.name] || 0) + n; }
+      if (w2) for (const m of mu.secondary) { vol[m] += n * w2; detail[m][e.name] = (detail[m][e.name] || 0) + n * w2; }
     }
   }
   return { vol, detail };
@@ -140,12 +140,20 @@ export const equipOf = (S, ex) => ex.equip || findExercise(S, ex.exId).equip;
 // Dernière perf du même exercice ; avec equip, seulement sur le même matériel (charges comparables)
 // Dernière perf sur l'exercice, d'abord dans la MÊME séance (même programme) :
 // ailleurs, l'ordre et la fatigue des muscles changent, la charge n'est pas comparable.
-export function lastPerf(S, exId, excludeId, equip, programId, since) {
+// place (remplacement) : uniquement ses propres passages, même séance, même place ; sinon les remplacements sont ignorés
+export function lastPerf(S, exId, excludeId, equip, programId, since, place) {
   let other = null;
+  const sub = place != null;
   for (const s of finishedSessions(S)) {
     if (s.id === excludeId) continue;
+    if (sub) {
+      if (s.programId !== programId) continue;
+      const ex = s.exercises.find(e => e.exId === exId && e.remplace && e.place === place && (!equip || equipOf(S, e) === equip));
+      if (ex && doneWork(ex).length) return { session: s, sets: doneWork(ex), pos: s.exercises.indexOf(ex) + 1 };
+      continue;
+    }
     if (since && s.programId === programId && new Date(s.start) < new Date(since)) continue; // données de cette séance jugées non fiables
-    const ex = s.exercises.find(e => e.exId === exId && (!equip || equipOf(S, e) === equip));
+    const ex = s.exercises.find(e => e.exId === exId && !e.remplace && (!equip || equipOf(S, e) === equip));
     if (!ex || !doneWork(ex).length) continue;
     const r = { session: s, sets: doneWork(ex), pos: s.exercises.indexOf(ex) + 1 };
     if (!programId || s.programId === programId) return r;
@@ -169,23 +177,26 @@ export function repRange(S, exId) {
 export const defaultTarget = (S, exId) => { const [a, b] = repRange(S, exId); return { repsMin: a, repsMax: b, rest: repKind(findExercise(S, exId)) === 'comp' ? 150 : 120, rpe: 8, note: '' }; };
 
 // Conseil pour la série de travail n° idx (0-based)
-export function recommend(S, exId, idx, target, session, inc = 1, equip) {
+export function recommend(S, exId, idx, target, session, inc = 1, equip, place) {
   const unit = inc === 1 ? 'rep' : 's';
   const lo = target.repsMin, hi = target.repsMax, rpe = target.rpe || 8;
   const step = S.settings.step || 0.25;
   const prog = S.programs.find(p => p.id === session?.programId);
   const pe = prog?.exercises.find(e => e.exId === exId);
-  const lp = lastPerf(S, exId, session?.id, equip, session?.programId, prog?.ignoreBefore);
+  const sub = place != null;
+  const lp = lastPerf(S, exId, session?.id, equip, session?.programId, prog?.ignoreBefore, place);
   const low = (checkinScore(session?.checkin) ?? 3) <= 2;
+  // remplacement jamais fait à cette place : pas de repère (on ne reprend jamais les charges de l'original)
+  if (sub && !lp) return { kg: null, reps: lo, repsTxt: `${lo}-${hi}`, why: `Premier passage de ce remplacement à cette place : trouve une charge pour ${lo}-${hi} reps à RPE ${fmtKg(rpe)}. Il est suivi à part de l'exercice original, dont les charges ne sont pas comparables (machine différente).` };
   // 1re séance d'un nouveau programme : on part de la charge de départ indiquée
-  if (pe?.startKg != null && prog?.since) {
+  if (!sub && pe?.startKg != null && prog?.since) {
     const v3 = lastPerf(S, exId, session?.id, equip, session?.programId, prog.since);
     if (!v3 || v3.other) return { kg: pe.startKg, reps: lo, repsTxt: `${lo}-${hi}`, start: true,
       why: `Charge de départ du programme ${S.programVersion || 'actuel'}. Double progression : quand tu fais ${hi} reps sur toutes les séries, la charge monte à la séance suivante.` };
   }
-  if (lp?.other && prog?.ignoreBefore) return { kg: +lp.sets[Math.min(idx, lp.sets.length - 1)].kg || null, reps: lo, repsTxt: `${lo}-${hi}`, fix: true, ref: lp.sets[Math.min(idx, lp.sets.length - 1)], other: (lp.session.programName || '').split(' ')[0],
+  if (!sub && lp?.other && prog?.ignoreBefore) return { kg: +lp.sets[Math.min(idx, lp.sets.length - 1)].kg || null, reps: lo, repsTxt: `${lo}-${hi}`, fix: true, ref: lp.sets[Math.min(idx, lp.sets.length - 1)], other: (lp.session.programName || '').split(' ')[0],
     why: `Charge de départ à fixer aujourd'hui (données du 22/12 non fiables). Repère en ${(lp.session.programName || '').split(' ')[0]}, mais l'ordre et la fatigue sont différents : choisis une charge qui te met à ${lo}-${hi} reps à RPE ${fmtKg(rpe)}.` };
-  if (!lp && prog?.ignoreBefore) return { kg: null, reps: lo, repsTxt: `${lo}-${hi}`, fix: true, why: `Charge de départ à fixer aujourd'hui (données du 22/12 non fiables) : trouve une charge pour ${lo}-${hi} reps à RPE ${fmtKg(rpe)}.` };
+  if (!sub && !lp && prog?.ignoreBefore) return { kg: null, reps: lo, repsTxt: `${lo}-${hi}`, fix: true, why: `Charge de départ à fixer aujourd'hui (données du 22/12 non fiables) : trouve une charge pour ${lo}-${hi} reps à RPE ${fmtKg(rpe)}.` };
   if (!lp) return { kg: null, reps: lo, repsTxt: `${lo}-${hi}`, why: `Première fois : trouve une charge pour ${lo}-${hi} reps à RPE ${fmtKg(rpe)}.` };
   const sets = lp.sets;
   const ref = sets[Math.min(idx, sets.length - 1)];
@@ -300,6 +311,9 @@ export function cardioText(c) {
   return `${m.name} : ${parts.join(' · ') || 'paramètres non notés'}${c.note ? ' (' + c.note + ')' : ''}`;
 }
 
+// Raisons d'un remplacement d'exercice
+export const SUB_REASONS = { salle: 'autre salle', occupee: 'machine occupée', pointe: 'heure de pointe', autre: 'autre' };
+
 export function recapText(S, from, to, label) {
   const sessions = finishedSessions(S).filter(s => new Date(s.start) >= from && new Date(s.start) < to).reverse();
   const L = [];
@@ -397,18 +411,18 @@ export function recapText(S, from, to, label) {
     const w = doneWork(ex); if (!w.length) continue;
     const best = w.reduce((b, x) => e1rm(+x.kg, +x.reps) > e1rm(+b.kg, +b.reps) ? x : b, w[0]);
     const gaps = w.map((x, i) => i && x.restTaken ? x.restTaken - (+w[i - 1].rest || 0) : null).filter(v => v != null);
-    (byEx[(S.programs.find(p => p.id === s.programId)?.name || s.programName || '?') + '|' + ex.exId + '|' + equipOf(S, ex)] ||= []).push({ d: s.start, pos: s.exercises.indexOf(ex) + 1, best, e: e1rm(+best.kg, +best.reps), n: w.length, over: gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : null });
+    (byEx[(S.programs.find(p => p.id === s.programId)?.name || s.programName || '?') + '|' + ex.exId + '|' + equipOf(S, ex) + (ex.remplace ? `|${ex.place}|${ex.remplace}` : '')] ||= []).push({ d: s.start, pos: s.exercises.indexOf(ex) + 1, best, e: e1rm(+best.kg, +best.reps), n: w.length, over: gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : null });
   }
   let lastProg = null;
   for (const id of Object.keys(byEx).sort((x, y) => x.split('|')[0].localeCompare(y.split('|')[0]) || byEx[x][byEx[x].length - 1].pos - byEx[y][byEx[y].length - 1].pos)) {
     const a = byEx[id], f = a[0], l = a[a.length - 1];
-    const [pn, xid, eq] = id.split('|');
+    const [pn, xid, eq, , orig] = id.split('|');
     if (pn !== lastProg) { L.push(`-- ${pn} --`); lastProg = pn; }
     const others = Object.keys(byEx).filter(k => k !== id && k.endsWith('|' + xid + '|' + eq)).map(k => k.split('|')[0].split(' ')[0]);
     const posTxt = [...new Set(a.map(x => x.pos))].join('/');
     const delta = f.e && l.e ? ` (${l.e >= f.e ? '+' : ''}${fmtKg(Math.round((l.e / f.e - 1) * 1000) / 10)} %)` : '';
     const ov = v => v == null ? '–' : `${v >= 0 ? '+' : '−'}${fmtRest(Math.round(Math.abs(v)))}`;
-    L.push(`${findExercise(S, xid).name} (${(EQUIPMENT[eq] || eq || '').toLowerCase()}, n°${posTxt} dans la séance${others.length ? ', aussi fait en ' + others.join(', ') + ' : suivi à part' : ''}) : ${a.length} séance(s) · ${fmtKg(f.best.kg)}×${f.best.reps} → ${fmtKg(l.best.kg)}×${l.best.reps}${delta} · temps entre séries au-delà du repos prévu : ${ov(f.over)} → ${ov(l.over)}`);
+    L.push(`${findExercise(S, xid).name} (${(EQUIPMENT[eq] || eq || '').toLowerCase()}, n°${posTxt} dans la séance${orig ? ', remplace ' + findExercise(S, orig).name + ', suivi à part' : others.length ? ', aussi fait en ' + others.join(', ') + ' : suivi à part' : ''}) : ${a.length} séance(s) · ${fmtKg(f.best.kg)}×${f.best.reps} → ${fmtKg(l.best.kg)}×${l.best.reps}${delta} · temps entre séries au-delà du repos prévu : ${ov(f.over)} → ${ov(l.over)}`);
   }
 
   // Mesures
@@ -455,7 +469,7 @@ export function recapText(S, from, to, label) {
   for (const s of sessions) {
     const st = sessionStats(S, s);
     const c = s.checkin || {};
-    L.push('', `--- ${fmtDate(s.start)} ${fmtTime(s.start)}–${fmtTime(s.end)} (${SLOTS[s.slot || slotOf(s.start)]}, ${fmtDur(st.dur)} d'entraînement${st.warm >= 60000 ? ` + ${fmtDur(st.warm)} d'échauffement` : ''}) · ${s.programName}`);
+    L.push('', `--- ${fmtDate(s.start)} ${fmtTime(s.start)}–${fmtTime(s.end)} (${SLOTS[s.slot || slotOf(s.start)]}, ${fmtDur(st.dur)} d'entraînement${st.warm >= 60000 ? ` + ${fmtDur(st.warm)} d'échauffement` : ''}) · ${s.programName}${s.salle ? ' · salle : ' + s.salle : ''}`);
     L.push(`Forme : ${CHECKIN.map(([k, n]) => `${n} ${fmtCi(c[k])}`).join(', ')}${c.note ? ' · « ' + c.note + ' »' : ''}`);
     for (const ex of s.exercises) {
       const done = ex.sets.filter(x => x.done);
@@ -468,7 +482,7 @@ export function recapText(S, from, to, label) {
         return `${x.type === 'warmup' ? 'É ' : ''}${x.lr ? 'D ' : ''}${fmtKg(x.kg)}×${x.reps}${timed ? 's' : ''}${x.lr ? ` / G ${fmtKg(x.Lkg)}×${x.Lreps}${timed ? 's' : ''}` : ''}${x.rpe !== '' && x.rpe != null ? '@' + fmtKg(x.rpe) : ''}${kind}${x.pr ? ' 🏆' : ''}${rest}${x.note ? ' (' + x.note + ')' : ''}`;
       });
       const tgt = ex.sets.find(x => x.type !== 'warmup')?.target;
-      L.push(`• ${findExercise(S, ex.exId).name} (${(EQUIPMENT[equipOf(S, ex)] || '').toLowerCase()}${setupText(S, ex) ? ' — réglage : ' + setupText(S, ex) : ''})${isUni(S, ex) ? ' (unilatéral : charge et reps par côté, D/G quand les côtés diffèrent, temps entre séries = 2 côtés + repos)' : ''}${ex.superset ? ' (superset avec le suivant)' : ''}${ex.noVolume ? ' (optionnel, non compté dans le volume)' : ''}${tgt ? ` [cible ${ex.sets.filter(x => x.type !== 'warmup').length}×${tgt.repsMin}-${tgt.repsMax}]` : ''} : ${parts.join(', ')}${ex.note ? ' — ' + ex.note : ''}`);
+      L.push(`• ${findExercise(S, ex.exId).name} (${(EQUIPMENT[equipOf(S, ex)] || '').toLowerCase()}${setupText(S, ex) ? ' — réglage : ' + setupText(S, ex) : ''})${ex.remplace ? ` (Remplace : ${findExercise(S, ex.remplace).name}${ex.raison ? ', raison : ' + (SUB_REASONS[ex.raison] || ex.raison) : ''}${ex.salle ? ', salle : ' + ex.salle : ''})` : ''}${isUni(S, ex) ? ' (unilatéral : charge et reps par côté, D/G quand les côtés diffèrent, temps entre séries = 2 côtés + repos)' : ''}${ex.superset ? ' (superset avec le suivant)' : ''}${ex.noVolume ? ' (optionnel, non compté dans le volume)' : ''}${tgt ? ` [cible ${ex.sets.filter(x => x.type !== 'warmup').length}×${tgt.repsMin}-${tgt.repsMax}]` : ''} : ${parts.join(', ')}${ex.note ? ' — ' + ex.note : ''}`);
     }
     if ((s.cardio || []).length) for (const c of s.cardio) L.push(`Cardio après la séance — ${cardioText(c)}`);
     else if (s.cardioAnswer === 'non') L.push('Cardio : non (pas le temps ou pas l\'envie ce jour-là)');
@@ -477,6 +491,7 @@ export function recapText(S, from, to, label) {
     L.push(`Total : ${st.sets} séries de travail, ${Math.round(st.tonnage)} kg soulevés`);
   }
   L.push('', 'Légende : kg×reps@RPE · ⏸réel/prévu = temps mesuré entre la validation de la série précédente et celle-ci (comprend l\'exécution de la série, et les 2 côtés en unilatéral) / repos prévu · ↪ = temps depuis la dernière série de l\'exercice précédent (changement de machine) · 🏆 = record · É = échauffement.',
+    'Remplace : X = exercice fait à la place de X (raison et salle si notées). Ses séries comptent dans le volume des muscles de X, mais sa progression est suivie à part (« remplace X, suivi à part ») : ne compare jamais ses charges à celles de X, les machines diffèrent.',
     'À analyser : une hausse de charge accompagnée de repos nettement plus longs que prévu n\'est pas forcément une vraie progression (repos allongés = appel, message, travail en parallèle).');
   return L.join('\n');
 }

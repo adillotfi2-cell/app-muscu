@@ -10,7 +10,7 @@ import { lineChart, radarChart } from './charts.js';
 import {
   SLOTS, CHECKIN, ciPct, fmtCi, slotOf, fmtKg, fmtDate, fmtTime, fmtDT, fmtDur, fmtRest, checkinScore, doneWork,
   finishedSessions, weekBounds, cycleBounds, readiness, localDay, BIG_MUSCLES, volume, muscleState, statusOf, nextProgram, recoveryWarnings,
-  lastPerf, recommend, isUni, equipOf, warmupRec, sessionStats, recapText, e1rm, CARDIO, cardioText, defaultTarget, machineSetup, setupText, SETUP_LABEL, CABLE_ACC,
+  lastPerf, recommend, SUB_REASONS, isUni, equipOf, warmupRec, sessionStats, recapText, e1rm, CARDIO, cardioText, defaultTarget, machineSetup, setupText, SETUP_LABEL, CABLE_ACC,
 } from './logic.js';
 
 let S = load();
@@ -346,7 +346,15 @@ function syncProgram(A) {
   if (!p) return false;
   const before = JSON.stringify(p.exercises);
   const old = p.exercises;
+  const subbed = new Set(A.exercises.filter(e => e.remplace).map(e => e.remplace)), kept = new Set();
   p.exercises = A.exercises.map(ex => {
+    // exercice remplacé (en tout ou en partie) : le programme garde l'original tel qu'il était
+    const orig = ex.remplace || (subbed.has(ex.exId) ? ex.exId : null);
+    if (orig) {
+      if (kept.has(orig)) return null; kept.add(orig);
+      const o = old.find(x => x.exId === orig); if (o) return o;
+      ex = { ...ex, exId: orig };
+    }
     const works = ex.sets.filter(x => x.type !== 'warmup');
     if (!works.length) return null;
     const pe = old.find(o => o.exId === ex.exId) || { note: ex.pnote || '' };
@@ -377,15 +385,16 @@ function sessionExercise(pe) {
   return { exId: pe.exId, pnote: pe.note || '', optional: !!pe.optional, superset: !!pe.superset, ...(pe.noVolume ? { noVolume: true } : {}), ...lastSetup(pe), note: '', sets };
 }
 
+const subPlace = ex => ex.remplace ? ex.place : undefined;
 function recFor(ex, si) {
   const set = ex.sets[si];
   const works = ex.sets.filter(x => x.type !== 'warmup');
   if (set.type === 'warmup') {
     const firstWork = works[0];
-    return warmupRec(S, firstWork ? recommend(S, ex.exId, 0, firstWork.target, S.active, 1, equipOf(S, ex)) : null);
+    return warmupRec(S, firstWork ? recommend(S, ex.exId, 0, firstWork.target, S.active, 1, equipOf(S, ex), subPlace(ex)) : null);
   }
   const timed = findExercise(S, ex.exId).mode === 'time';
-  const rec = recommend(S, ex.exId, works.indexOf(set), set.target, S.active, timed ? 5 : 1, equipOf(S, ex));
+  const rec = recommend(S, ex.exId, works.indexOf(set), set.target, S.active, timed ? 5 : 1, equipOf(S, ex), subPlace(ex));
   if (set.kind === 'drop') {
     const prev = [...ex.sets.slice(0, si)].reverse().find(x => x.done && +x.kg > 0);
     if (prev) return { kg: Math.max(0, Math.round(prev.kg * 0.8 / (S.settings.step || 0.25)) * (S.settings.step || 0.25)), reps: rec.reps, repsTxt: 'max', why: 'Dégressive : −20 % et enchaîne sans repos jusqu\'à l\'échec technique.' };
@@ -425,7 +434,7 @@ function viewSession() {
 function exerciseCard(ex, ei) {
   const e = findExercise(S, ex.exId);
   const eq = equipOf(S, ex);
-  const lp = lastPerf(S, ex.exId, S.active.id, eq, S.active.programId, S.programs.find(p => p.id === S.active.programId)?.ignoreBefore);
+  const lp = lastPerf(S, ex.exId, S.active.id, eq, S.active.programId, S.programs.find(p => p.id === S.active.programId)?.ignoreBefore, subPlace(ex));
   const allDone = ex.sets.length && ex.sets.every(s => s.done);
   const total = S.active.exercises.length;
   let wn = 0;
@@ -444,7 +453,8 @@ function exerciseCard(ex, ei) {
     <div class="exhead" data-a="exToggle" data-ei="${ei}">
     <div class="muted small exn">Exercice ${ei + 1} sur ${total}${allDone ? ', terminé' : ''}</div>
     <div class="row sb"><div class="exttl"><b>${esc(e.name)}</b> ${ex.optional ? '<span class="tag">facultatif</span>' : ''}
-      <div class="muted small">${open ? muscleNames(e.primary) : esc(fold)}</div></div>
+      ${ex.remplace ? `<div class="subtag">⇄ Remplace ${esc(findExercise(S, ex.remplace).name)}${ex.raison ? ' · ' + SUB_REASONS[ex.raison] : ''}</div>` : ''}
+      <div class="muted small">${open ? muscleNames((ex.remplace ? findExercise(S, ex.remplace) : e).primary) : esc(fold)}</div></div>
       ${open ? `<button class="optbtn" data-a="exMenu" data-ei="${ei}" aria-label="Options">${ex.superset ? '⛓ ' : ''}⋯</button>` : `<span class="exchev">${ex.superset ? '⛓ ' : ''}▾</span>`}</div>
     </div>
     <div class="exbody">
@@ -673,6 +683,7 @@ function viewProgram(pid) {
       <div class="row sb"><div><b>${esc(e.name)}</b><div class="muted small">${muscleNames(e.primary)} · ${EQUIPMENT[e.equip] || ''}</div></div>
         <div class="tools"><button data-a="peUp" data-pid="${p.id}" data-ei="${ei}">↑</button><button data-a="peDown" data-pid="${p.id}" data-ei="${ei}">↓</button><button data-a="peDel" data-pid="${p.id}" data-ei="${ei}">✕</button></div></div>
       <div class="row"><button class="btn sm ghost" data-a="peSwap" data-pid="${p.id}" data-ei="${ei}">Changer d'exercice</button>
+        <button class="btn sm ghost" data-a="peSubs" data-pid="${p.id}" data-ei="${ei}">⇄ Remplacements${(S.subs?.[pe.exId] || []).length ? ` (${S.subs[pe.exId].length})` : ''}</button>
         <label class="chk"><input type="checkbox" data-f="pe.optional" data-pid="${p.id}" data-ei="${ei}" ${pe.optional ? 'checked' : ''}> Facultatif</label>
         <label class="chk"><input type="checkbox" data-f="pe.superset" data-pid="${p.id}" data-ei="${ei}" ${pe.superset ? 'checked' : ''}> Superset avec le suivant</label>
         <label>Matériel<select data-f="pe.equip" data-pid="${p.id}" data-ei="${ei}">${Object.entries(EQUIPMENT).map(([k, n]) => `<option value="${k}" ${(pe.equip || findExercise(S, pe.exId).equip) === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
@@ -802,6 +813,7 @@ function viewSessionDetail(id) {
   </div>
   ${s.exercises.map(ex => { const e = findExercise(S, ex.exId); const d = ex.sets.filter(x => x.done); return `<div class="card">
     <a href="#/exercise/${ex.exId}"><b>${esc(e.name)}</b></a>${d.length ? '' : ' <span class="tag">non fait</span>'}
+    ${ex.remplace ? `<div class="subtag">⇄ Remplace ${esc(findExercise(S, ex.remplace).name)}${ex.raison ? ' · ' + SUB_REASONS[ex.raison] : ''}${ex.salle ? ' · ' + esc(ex.salle) : ''}</div>` : ''}
     ${d.map(x => `<div class="row sb small"><span>${x.type === 'warmup' ? 'É' : 'Série'} : ${x.lr ? 'D ' : ''}${fmtKg(x.kg)} kg × ${x.reps}${x.lr ? ` · G ${fmtKg(x.Lkg)} kg × ${x.Lreps}` : ''}${x.rpe !== '' && x.rpe != null ? ' @' + fmtKg(x.rpe) : ''}</span><span class="muted">${x.doneAt ? fmtTime(x.doneAt) : ''}</span></div>${x.note ? `<div class="muted small">↳ ${esc(x.note)}</div>` : ''}`).join('')}
     ${ex.note ? `<div class="pnote">${esc(ex.note)}</div>` : ''}</div>`; }).join('')}
   ${s.note ? `<div class="card">${esc(s.note)}</div>` : ''}
@@ -1262,6 +1274,53 @@ function addToSession(id, stay) {
   const ei = S.active.exercises.length - 1; ui.exTog?.set(S.active.exercises[ei], true); render();
   setTimeout(() => document.getElementById('ex' + ei)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
 }
+// ------------------------------------------------------------------ Exercices de remplacement
+// S.subs[idOriginal] = [ids des remplacements] : ceux créés ou choisis par l'utilisateur, rien de pré-rempli
+const SUB_TYPES = ['M', 'P', 'H', 'B', 'C'];
+function subOrig(st = ui.sub) { if (st.mode === 'prog') return prog(st.pid).exercises[st.pei].exId; const ex = S.active.exercises[st.ei]; return ex.remplace || ex.exId; }
+function subKeep() { const n = modal.querySelector('#subname'); if (n && ui.sub) ui.sub.name = n.value; }
+function subSheet(st) {
+  ui.sub = st; const o = subOrig(st), on = findExercise(S, o), list = (S.subs?.[o] || []).filter(id => findExercise(S, id));
+  const sess = st.mode === 'sess', ex = sess ? S.active.exercises[st.ei] : null;
+  modal.hidden = false;
+  modal.innerHTML = `<div class="sheet subsh"><div class="row sb"><b>${sess ? 'Remplacer' : 'Remplacements de'} « ${esc(on.name)} »</b><button class="btn sm ghost" data-a="pickClose">Fermer</button></div>
+    <p class="muted small">${sess ? 'Le remplacement garde la place, les séries, les reps, le repos et le muscle visé. Sa progression est suivie à part, sans comparer ses charges à celles de l\'original.' : 'Prépare tes remplacements à l\'avance : pendant la séance, tu les choisiras dans la liste sans les retaper.'}</p>
+    ${sess ? `<p class="sublbl">Raison <span>(facultatif)</span></p><div class="subchips">${Object.entries(SUB_REASONS).map(([k, n]) => `<button class="subchip ${st.raison === k ? 'on' : ''}" data-a="subRaison" data-v="${k}">${n.charAt(0).toUpperCase() + n.slice(1)}</button>`).join('')}</div>
+    <label class="sublbl">Salle <span>(facultatif, pour toute la séance)</span><input data-f="salle.v" value="${esc(S.active.salle || '')}" placeholder="Nom de la salle"></label>` : ''}
+    <p class="sublbl">Tes remplacements</p>
+    ${list.length ? list.map(id => { const x = findExercise(S, id), cur = ex && ex.exId === id;
+      return `<div class="subrow ${cur ? 'cur' : ''}"><div><b>${esc(x.name)}</b><small>${EQUIPMENT[x.equip] || ''}</small></div>${sess ? (cur ? '<span class="subok">✓ En cours</span>' : `<button class="btn sm" data-a="subPick" data-id="${id}">Choisir</button>`) : `<button class="subx" data-a="subDel" data-id="${id}" aria-label="Retirer">✕</button>`}</div>`; }).join('')
+      : '<p class="muted small">Aucun pour l\'instant. Crée-le ci-dessous : il sera gardé pour la prochaine fois.</p>'}
+    <p class="sublbl">Nouveau remplacement</p>
+    <input id="subname" value="${esc(st.name || '')}" placeholder="Nom de l'exercice">
+    <div class="subchips">${SUB_TYPES.map(k => `<button class="subchip ${st.type === k ? 'on' : ''}" data-a="subType" data-v="${k}">${EQUIPMENT[k]}</button>`).join('')}</div>
+    <button class="btn" data-a="subCreate">${sess ? 'Créer et remplacer' : 'Créer'}</button>
+    <button class="btn sm ghost" data-a="subLib">Choisir dans la bibliothèque</button>
+    ${ex?.remplace && !ex.sets.some(x => x.done) ? `<button class="btn sm ghost" data-a="subRevert">Revenir à « ${esc(on.name)} »</button>` : ''}</div>`;
+}
+// Mémorise le remplacement pour cet exercice, et l'applique si on est en séance
+function subUse(id, st = ui.sub) {
+  ui.sub = st; const o = subOrig(st);
+  if (id === o) return info('C\'est déjà l\'exercice original.');
+  const list = ((S.subs ||= {})[o] ||= []); if (!list.includes(id)) list.push(id);
+  if (st.mode === 'prog') { save(); render(); subSheet(st); return; }
+  const A = S.active, ei = st.ei, ex = A.exercises[ei];
+  let place = ex.remplace ? ex.place : (prog(A.programId)?.exercises.findIndex(x => x.exId === o) ?? -1);
+  if (place == null || place < 0) place = ei;
+  const meta = { remplace: o, place, ...(st.raison ? { raison: st.raison } : {}), ...(A.salle ? { salle: A.salle } : {}) };
+  if (!ex.sets.some(x => x.done)) { // rien de validé : l'exercice prend la place de l'original, mêmes séries et cibles
+    ex.exId = id; ['equip', 'uni', 'setup', 'raison', 'salle'].forEach(k => delete ex[k]);
+    Object.assign(ex, lastSetup({ exId: id }), meta);
+    ex.sets.forEach(x => { x.kg = ''; x.reps = ''; x.rpe = ''; delete x.Lkg; delete x.Lreps; x.lr = false; });
+  } else { // séries déjà validées : elles restent sur l'original, le remplacement fait les séries restantes juste après
+    const rest = ex.sets.filter(x => !x.done), lastW = [...ex.sets].reverse().find(x => x.type !== 'warmup');
+    ex.sets = ex.sets.filter(x => x.done);
+    A.exercises.splice(ei + 1, 0, { exId: id, ...lastSetup({ exId: id }), pnote: ex.pnote || '', optional: !!ex.optional, superset: !!ex.superset, note: '', ...meta,
+      sets: rest.length ? rest : [makeSet('work', lastW ? lastW.target : defaultTarget(S, o))] });
+    ex.superset = false;
+  }
+  closePicker(); save(); render(); toast(`⇄ ${findExercise(S, id).name} remplace ${findExercise(S, o).name}`);
+}
 function closePicker() { modal.hidden = true; modal.innerHTML = ''; ui.onPick = null; }
 
 // ------------------------------------------------------------------ Actions
@@ -1504,18 +1563,31 @@ const actions = {
     const ei = +el.dataset.ei, ex = S.active.exercises[ei];
     ui.exTog.set(ex, !exIsOpen(ex, ei)); render();
   },
-  exSwap(el) { closePicker();
-    const ei = +el.dataset.ei, ex = S.active.exercises[ei];
-    openPicker(id => {
-      if (!ex.sets.some(x => x.done)) { ex.exId = id; delete ex.equip; delete ex.uni; Object.assign(ex, lastSetup({ exId: id })); ex.sets.forEach(x => { x.kg = ''; x.reps = ''; }); }
-      else {
-        const rest = ex.sets.filter(x => !x.done);
-        ex.sets = ex.sets.filter(x => x.done);
-        S.active.exercises.splice(ei + 1, 0, { exId: id, ...lastSetup({ exId: id }), pnote: '', optional: false, note: '', sets: rest.length ? rest : [makeSet('work', defaultTarget(S, id))] });
-      }
-      save(); render();
-    }, 'Choisir');
+  exSwap(el) { subSheet({ mode: 'sess', ei: +el.dataset.ei, raison: S.active.exercises[+el.dataset.ei].raison || '', type: 'M' }); },
+  subRaison(el) { subKeep(); ui.sub.raison = ui.sub.raison === el.dataset.v ? '' : el.dataset.v; subSheet(ui.sub); },
+  subType(el) { subKeep(); ui.sub.type = el.dataset.v; subSheet(ui.sub); },
+  subPick(el) { subKeep(); subUse(el.dataset.id); },
+  subCreate() {
+    subKeep(); const name = (ui.sub.name || '').trim();
+    if (!name) return info('Donne un nom à l\'exercice de remplacement.');
+    const o = findExercise(S, subOrig());
+    let nid = 'perso-' + slug(name); while (allExercises(S).some(e => e.id === nid)) nid += '-2';
+    S.customExercises.push({ id: nid, name, equip: ui.sub.type || 'M', mode: o.mode, primary: [...o.primary], secondary: [...o.secondary], custom: true });
+    ui.sub.name = ''; subUse(nid);
   },
+  subLib() { subKeep(); const st = { ...ui.sub }; openPicker(id => subUse(id, st), 'Choisir'); },
+  subRevert() {
+    const A = S.active, ex = A.exercises[ui.sub.ei]; if (!ex?.remplace || ex.sets.some(x => x.done)) return;
+    const pe = prog(A.programId)?.exercises.find(x => x.exId === ex.remplace) || { exId: ex.remplace };
+    ex.exId = ex.remplace; ['remplace', 'place', 'raison', 'salle', 'equip', 'uni', 'setup'].forEach(k => delete ex[k]); Object.assign(ex, lastSetup(pe));
+    closePicker(); save(); render(); toast('Exercice original rétabli');
+  },
+  async subDel(el) {
+    const o = subOrig(), list = S.subs?.[o] || [];
+    if (!await ask({ title: 'Retirer ce remplacement ?', text: `« ${findExercise(S, el.dataset.id).name} » ne sera plus proposé pour « ${findExercise(S, o).name} ». Son historique est gardé.`, ok: 'Retirer' })) return subSheet(ui.sub);
+    S.subs[o] = list.filter(x => x !== el.dataset.id); save(); subSheet(ui.sub);
+  },
+  peSubs(el) { subSheet({ mode: 'prog', pid: el.dataset.pid, pei: +el.dataset.ei, type: 'M' }); },
   applyRec(el) {
     const ex = S.active.exercises[+el.dataset.ei], s = ex.sets[+el.dataset.si];
     const rec = recFor(ex, +el.dataset.si);
@@ -1685,7 +1757,7 @@ const actions = {
     modal.hidden = false;
     modal.innerHTML = `<div class="sheet"><div class="row sb"><b>${esc(findExercise(S, ex.exId).name)}</b><button class="btn sm ghost" data-a="pickClose">Fermer</button></div>
       <a class="opt" href="#/exercise/${ex.exId}" data-a="pickClose"><span class="oi">📈</span><span><b>Voir ma progression</b><small>Courbes de charge et historique de cet exercice. Ne change rien à la séance.</small></span></a>
-      ${item('exSwap', '⇄', 'Remplacer l\'exercice', 'Machine prise ou douleur : choisis un autre exercice. Les séries déjà validées restent enregistrées.')}
+      ${item('exSwap', '⇄', 'Remplacer', 'Choisis ou crée un exercice de remplacement. Il garde la place, les séries, les reps, le repos et le muscle visé ; sa progression est suivie à part.')}
       ${next ? item('exSuper', '⛓', ex.superset ? 'Annuler le superset' : 'Superset avec le suivant', `Enchaîne avec « ${esc(findExercise(S, next.exId).name)} » sans repos entre les deux.`) : ''}
       ${ei > 0 ? item('exUp', '↑', 'Monter', 'Faire cet exercice plus tôt dans la séance.') : ''}
       ${ei < n - 1 ? item('exDown', '↓', 'Descendre', 'Faire cet exercice plus tard dans la séance.') : ''}
@@ -1914,6 +1986,7 @@ function onField(e) {
     case 'set': { const s = S.active.exercises[+el.dataset.ei].sets[+el.dataset.si]; s[key] = key === 'note' ? val : num(val); break; }
     case 'ex': S.active.exercises[+el.dataset.ei].note = val; break;
     case 'sess': S.active.note = val; break;
+    case 'salle': S.active.salle = val.trim(); S.active.exercises.forEach(x => { if (x.remplace) x.salle = S.active.salle; }); break;
     case 'ci': ui.checkin.note = val; return;
     case 'mm': ui.mMetric = val; render(); return;
     case 'ph': if (key === 'a') ui.cmpA = val; else ui.cmpB = val; fillPhotos(); return;
