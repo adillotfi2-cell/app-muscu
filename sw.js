@@ -1,5 +1,5 @@
 // Cache hors ligne : sert la version en cache tout de suite, met à jour en arrière-plan.
-const CACHE = 'muscu-v1.7.0';
+const CACHE = 'muscu-v1.8.0';
 const FILES = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest',
   'js/app.js', 'js/store.js', 'js/logic.js', 'js/body.js', 'js/exercises.js', 'js/charts.js', 'js/trophies.js', 'js/measures.js', 'js/photos.js', 'js/daily.js', 'assets/rappel-mensurations.ics',

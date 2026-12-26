@@ -506,7 +506,6 @@ function exerciseCard(ex, ei) {
             ${prev && !rec ? `<span class="prev small">Dernière fois : <b>${fmtKg(prev.kg)} × ${prev.reps}</b>${prev.rpe !== '' && prev.rpe != null ? ' @' + fmtKg(prev.rpe) : ''}</span>` : ''}
             ${s.pr ? `<span class="pr small">🏆 Record</span>` : ''}
           </div>
-          ${rec ? goalCard(rec, s, ei, si, timed, isW) : ''}
           ${ui.sxOpen?.has(s) || s.note ? '' : `<button class="sxline" data-a="sxTog" data-ei="${ei}" data-si="${si}">RPE ${dec(s.rpe) || dec(s.target.rpe ?? '') || '–'} · repos ${fmtRest(+s.rest || 0)} · note <i>✎</i></button>`}
           <div class="sx" ${ui.sxOpen?.has(s) || s.note ? '' : 'hidden'}>
             <label>RPE<input inputmode="decimal" data-f="set.rpe" data-ei="${ei}" data-si="${si}" value="${dec(s.rpe)}" placeholder="${dec(s.target.rpe ?? '')}"></label>
@@ -557,31 +556,6 @@ function planBox(ex, e, lp, curSet) {
     ${rows}
     ${!lp ? `<p class="pl-none">Première fois dans cette séance : pas encore de repère.</p>` : ''}
     <p class="pl-rule">${rule}</p>
-  </div>`;
-}
-
-// Objectif de la série : charge × reps à viser, comparé à la dernière fois
-function goalCard(rec, s, ei, si, timed, isW) {
-  const ref = rec.ref, u = timed ? 's' : 'reps';
-  const rk = ref ? +ref.kg || 0 : null, rr = ref ? +ref.reps || 0 : null;
-  let badge, cls;
-  if (isW) { badge = 'Échauffement'; cls = 'warm'; }
-  else if (rec.start) { badge = `Départ ${S.programVersion || ''}`.trim(); cls = 'new'; }
-  else if (rec.fix) { badge = 'À fixer'; cls = 'new'; }
-  else if (!ref) { badge = '1re fois'; cls = 'new'; }
-  else if (rec.other) { badge = 'Nouveau ici'; cls = 'new'; }
-  else if (rec.kg != null && rec.kg > rk + 0.001) { badge = `▲ +${fmtKg(Math.round((rec.kg - rk) * 100) / 100)} kg`; cls = 'up'; }
-  else if (rec.kg != null && rec.kg < rk - 0.001) { badge = `▼ ${fmtKg(Math.round((rec.kg - rk) * 100) / 100)} kg`; cls = 'down'; }
-  else if (+rec.reps > rr) { badge = `▲ +${+rec.reps - rr} ${timed ? 's' : 'rep' + (+rec.reps - rr > 1 ? 's' : '')}`; cls = 'up'; }
-  else { badge = '= on consolide'; cls = 'eq'; }
-  const reps = rec.repsTxt === 'max' ? 'max' : rec.reps;
-  const applied = (rec.kg == null || num(s.kg) === rec.kg) && String(s.reps) === String(rec.reps) && s.reps !== '';
-  const sub = isW ? '' : (ref ? `${rec.other ? 'Repère en ' + esc(rec.other) : 'Dernière fois'} ${fmtKg(ref.kg)} × ${ref.reps} · ` : '') + `fourchette ${s.target.repsMin}-${s.target.repsMax} ${u}`;
-  return `<div class="goal ${cls} ${applied ? 'applied' : ''}">
-    <div class="g-top"><span class="g-k">Objectif</span><span class="g-b">${badge}</span></div>
-    <div class="g-main">${rec.kg != null ? `<b>${fmtKg(rec.kg)}</b><small>kg</small><i>×</i>` : ''}<b>${reps}</b><small>${rec.repsTxt === 'max' ? '' : u}</small>${rec.kg == null && !isW ? '<em>charge à trouver</em>' : ''}</div>
-    ${sub ? `<div class="g-sub">${sub}</div>` : ''}
-    <div class="g-acts"><button class="g-go" data-a="applyRec" data-ei="${ei}" data-si="${si}">${applied ? '✓ Rempli' : 'Remplir les cases'}</button><button class="g-why-btn" data-a="goalWhy" data-ei="${ei}" data-si="${si}">Pourquoi ?</button></div>
   </div>`;
 }
 

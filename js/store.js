@@ -33,7 +33,7 @@ function ex(exId, n, repsMin, repsMax, rest, opts = {}) {
 // Programme v3 du 23/12/2026 : 5 séances en rotation S1 → S5, pas de S4 bis
 export const V3_DATE = '2026-12-23T00:00:00';
 function programsV3() {
-  const H = 150, I = 120; // repos : polyarticulaires 2:30 / isolation 2:00
+  const H = 90, I = 90; // repos : 1:30 pour tous les exercices (demande d'Adil, 26/12/2026)
   const fix = 'Charge de départ à fixer à cette séance (données du 22/12 non fiables)';
   return [
     { key: 'S1', name: 'S1 — Dos + biceps + arrière d\'épaule', exercises: [
@@ -152,6 +152,12 @@ export function load() {
       if (!s.mig080) { applyRepRanges(s); s.mig080 = true; }
       // v0.9.0 : programme v3 (demande d'Adil du 23/12/2026), prochaine séance S1
       if (!s.migV3) { migrateV3(s); s.migV3 = true; }
+      // v1.8.0 : repos de 1:30 pour tous les exercices (demande d'Adil) ; l'historique n'est pas touché
+      if (!s.mig180) {
+        for (const p of s.programs) for (const e of p.exercises || []) for (const t of e.sets || []) if (t.rest > 90) t.rest = 90;
+        for (const e of s.active?.exercises || []) for (const x of e.sets || []) if (!x.done) { if (+x.rest > 90) x.rest = 90; if (x.target?.rest > 90) x.target.rest = 90; }
+        s.mig180 = true;
+      }
       return s;
     }
   } catch (e) { console.error(e); }

@@ -181,7 +181,7 @@ export function repRange(S, exId) {
   const k = repKind(findExercise(S, exId)), rr = S.settings.repRange || { comp: [8, 10], iso: [10, 12] };
   return k === 'time' ? [30, 45] : rr[k];
 }
-export const defaultTarget = (S, exId) => { const [a, b] = repRange(S, exId); return { repsMin: a, repsMax: b, rest: repKind(findExercise(S, exId)) === 'comp' ? 150 : 120, rpe: 8, note: '' }; };
+export const defaultTarget = (S, exId) => { const [a, b] = repRange(S, exId); return { repsMin: a, repsMax: b, rest: 90, rpe: 8, note: '' }; };
 
 // Conseil pour la série de travail n° idx (0-based)
 export function recommend(S, exId, idx, target, session, inc = 1, equip, place) {
@@ -331,7 +331,7 @@ export function recapText(S, from, to, label) {
   { const r = S.settings.repRange || { comp: [8, 10], iso: [10, 12] };
     L.push(`Fourchettes de reps préférées : polyarticulaires ${r.comp[0]}-${r.comp[1]}, isolation ${r.iso[0]}-${r.iso[1]} (12 max ; propose des objectifs appuyés sur des études et dans ces fourchettes, sauf si elles freinent la progression).`); }
   L.push(`Programme ${S.programVersion || ''} : ${S.programs.filter(p => p.rotation).map(p => p.name.split(' ')[0]).join(' → ')} en rotation, puis retour au début (un jour de pause ne change pas l'ordre). Les cibles de volume sont par cycle (les ${S.programs.filter(p => p.rotation).length} séances faites une fois).`.replace('Programme  :', 'Programme :'));
-  { const pv = S.programs.find(p => p.rotation && p.since); if (pv) L.push(`Programme ${S.programVersion || 'actuel'} appliqué depuis le ${new Date(pv.since).toLocaleDateString('fr-FR')} : repos prévu 2:30 en polyarticulaire, 2:00 en isolation.`); }
+  { const pv = S.programs.find(p => p.rotation && p.since); if (pv) L.push(`Programme ${S.programVersion || 'actuel'} appliqué depuis le ${new Date(pv.since).toLocaleDateString('fr-FR')} ; repos prévu 1:30 pour tous les exercices depuis le 26/12/2026 (2:30 en polyarticulaire et 2:00 en isolation avant).`); }
   L.push(`Séances terminées : ${sessions.length}`);
   const cd = sessions.flatMap(s => s.cardio || []);
   if (sessions.length) {
