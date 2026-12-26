@@ -2,7 +2,7 @@ import { load, persist, resetAll, uid, allExercises, findExercise, MUSCLES, MAX_
 import { EQUIPMENT, slug } from './exercises.js';
 import { bodyHTML, paintBodies, muscleAt } from './body.js';
 import { HABITS, habitList, habitState, dayScore } from './daily.js';
-import { muscleToday, trainingStreak } from './logic.js';
+import { muscleToday, trainingStreak, progressBoard } from './logic.js';
 import { MEASURES, GENERAL_RULES, analyse, bfCategory, whtrCategory, isFull, monthlyDue } from './measures.js';
 import { POSES, PHOTO_RULES, addPhoto, delPhoto, listPhotos, toJpeg, fileToJpeg, startCam, stopCam } from './photos.js';
 import { computeTrophies, trophyLevels, weekStreak, TIERS } from './trophies.js';
@@ -214,6 +214,32 @@ function shiftWeek() {
   const sc = document.getElementById('wkscroll'); if (!sc) return;
   sc.scrollTo({ left: WK_PAST * 7 * sc.clientWidth / 7, behavior: 'smooth' });
 }
+// Haut de l'accueil : ce qui compte pour progresser, toujours d'une séance à la même séance
+function boardHTML() {
+  const B = progressBoard(S), sn = s => esc((s.programName || '').split(' ')[0]);
+  const ago = d => { const n = Math.round((new Date(localDay(new Date())) - new Date(localDay(d))) / 864e5); return n === 0 ? "aujourd'hui" : n === 1 ? 'hier' : `il y a ${n} jours`; };
+  const nm = id => esc(findExercise(S, id).name);
+  if (!B.last) return `<section class="board"><p class="bd-empty">Fais ta première séance : ta progression s'affichera ici, séance par séance.</p></section>`;
+  const L = B.last, tot = L.up + L.same + L.down;
+  const signed = (v, u = '') => (v > 0 ? '+' : v < 0 ? '−' : '±') + fmtKg(Math.abs(v)) + u;
+  return `<section class="board">
+    <div class="bd-tiles">
+      <div class="bd-t"><b>${B.week}</b><span>séance${B.week > 1 ? 's' : ''} cette semaine${B.streak > 1 ? `<br>${B.streak} jours d'affilée` : ''}</span></div>
+      <div class="bd-t ${B.nRecords ? 'hot' : ''}"><b>${B.nRecords}</b><span>record${B.nRecords > 1 ? 's' : ''} sur 7 jours</span></div>
+      ${B.weight ? `<a class="bd-t" href="#/weight"><b>${B.weight.avg.toFixed(1).replace(".", ",")}</b><span>kg, moyenne 7 jours${B.weight.delta != null ? `<br>${signed(Math.round(B.weight.delta * 10) / 10, ' kg')} sur 7 jours` : ''}</span></a>` : `<a class="bd-t" href="#/weight"><b>–</b><span>pas de pesée cette semaine</span></a>`}
+    </div>
+    <a class="bd-last" href="#/history/${L.s.id}">
+      <p class="bd-k">Dernière séance : ${sn(L.s)}, ${ago(L.s.start)}</p>
+      ${L.prev && tot ? `<p class="bd-sub">Par rapport à la ${sn(L.s)} du ${new Date(L.prev.start).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })}</p>
+      <div class="bd-bar">${L.up ? `<i class="up" style="flex:${L.up}"></i>` : ''}${L.same ? `<i class="eq" style="flex:${L.same}"></i>` : ''}${L.down ? `<i class="dn" style="flex:${L.down}"></i>` : ''}</div>
+      <p class="bd-leg"><span class="up">${L.up} en progrès</span><span class="eq">${L.same} stable${L.same > 1 ? 's' : ''}</span><span class="dn">${L.down} en baisse</span>${L.tonPct != null ? `<span>tonnage ${signed(L.tonPct, ' %')}</span>` : ''}</p>`
+      : `<p class="bd-sub">Première ${sn(L.s)} enregistrée : la prochaine sera comparée à celle-ci.</p>`}
+    </a>
+    ${B.records.length ? `<div class="bd-list"><p class="bd-k">Records récents</p>${B.records.map(r => `<p class="bd-li bd-rec"><span>${nm(r.exId)}</span><em>${fmtKg(r.x.top.kg)} kg × ${r.x.top.reps} · ${sn(r.x.s)}</em></p>`).join('')}</div>` : ''}
+    ${B.stalls.length ? `<div class="bd-list"><p class="bd-k">À surveiller</p>${B.stalls.map(r => `<p class="bd-li bd-stl"><span>${nm(r.exId)}</span><em>${sn(r.x.s)} : rien gagné sur les ${r.n} dernières</em></p>`).join('')}
+      <p class="bd-tip">Garde la charge et vise +1 rep par série. Si ça bloque encore à la séance suivante, baisse la charge d'environ 5 % et remonte.</p></div>` : ''}
+  </section>`;
+}
 function viewHome() {
   const next = nextProgram(S);
   const rd = !S.active && next && S.settings.restRule !== false ? readiness(S) : null;
@@ -235,19 +261,12 @@ function viewHome() {
   return `
   <header class="tdy-head">
     <div><p class="tdy-date">${now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-    <h1 class="tdy-hello">${hello}${name ? ', ' + esc(name) : ''}.</h1></div>
+    </div>
     <a class="tdy-gear" href="#/settings" aria-label="Réglages"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a>
   </header>
 
-  <div class="planche"><span>PLANCHE N° ${now.getDate()} · ${now.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })}</span><span>${trainingStreak(S) ? 'J+' + trainingStreak(S) : 'REPOS'}</span><span>${esc(S.programVersion || 'v3')}</span></div>
-  <section class="dayhero"><div class="day-art"></div><span class="hole" style="left:64%;top:22%"></span><span class="hole" style="left:84%;top:62%"></span>
-    ${(() => { const T = muscleToday(S), ms = Object.keys(T.rec).filter(m => T.rec[m] < 100).sort((x, y) => T.rec[x] - T.rec[y]).slice(0, 3);
-      return ms.length ? `<div class="day-ann">${ms.map((m, i) => `<span style="--w:${118 + i * 16}px">${'ABC'[i]} · ${esc(MUSCLES[m].split(' (')[0])} <em class="${T.rec[m] < 70 ? 'bad' : ''}">${T.rec[m]} %</em></span>`).join('')}</div>` : ''; })()}
-    <div class="day-txt"><div class="day-big">${sc.done}<small>/${sc.total}</small></div>
-    <p class="day-lb">${sc.done === sc.total && sc.total ? 'Journée complète. Le marbre se sculpte comme ça.' : left === 1 ? 'Plus qu\'un objectif pour boucler ta journée.' : `objectifs accomplis<br>${left} restant${left > 1 ? 's' : ''} aujourd'hui`}</p>
-    <div class="day-gl"><b style="width:${Math.round(sc.p * 100)}%"></b></div></div>
-  </section>
   ${weekRings()}
+  ${boardHTML()}
 
   ${ios && !isStandalone() ? `<div class="card info">📲 Pour installer l'app : bouton <b>Partager</b> de Safari, puis <b>Sur l'écran d'accueil</b>.</div>` : ''}
   ${S.active ? `<a class="sess live" href="#/session"><div><p class="sess-k">Séance en cours</p><h2>${esc(S.active.programName)}</h2><p class="muted small">Commencée à ${fmtTime(S.active.start)}</p></div><span class="sess-go">Reprendre</span></a>` : ''}
