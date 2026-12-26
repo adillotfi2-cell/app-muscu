@@ -1403,3 +1403,6 @@ input[data-f$=".name"] { padding-left: 10px !important; padding-right: 8px !impo
 .strip .chip.cur .i { border-color: #ffffff !important; color: #ffffff !important; }
 .set2.now { outline: none !important; box-shadow: inset 0 0 0 2px #ffffff; padding: 10px 8px 6px !important; margin: 4px 0 8px !important; }
 .set2.now .srow { grid-template-columns: 16px minmax(0, 1fr) minmax(0, 1fr) 44px !important; }
+.card.ex .exhead { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+main.reorder .card.ex.lift { box-shadow: 0 0 0 2px #ffffff, 0 18px 50px rgba(0,0,0,.8) !important; opacity: 1 !important; }
+.pl-p em.pv { color: var(--mut); }

@@ -544,7 +544,7 @@ function planBox(ex, e, lp, curSet) {
     }
     let arrow = '';
     if (p && !s.done) { const r = recFor(ex, si); arrow = r.kg != null && r.kg > +p.kg + 0.001 ? '<i class="up">▲ kg</i>' : r.kg != null && r.kg < +p.kg - 0.001 ? '<i class="dn">▼ kg</i>' : +r.reps > +p.reps ? `<i class="up">+${+r.reps - +p.reps}</i>` : '<i>=</i>'; }
-    return `<div class="pl-r ${cls}"><span class="pl-n">${i + 1}</span><span class="pl-p">${p ? f(p.kg, p.reps) + (p.rpe !== '' && p.rpe != null ? ` <em>@${fmtKg(+p.rpe)}</em>` : '') : '–'}</span><span class="pl-t">${today}${arrow}</span></div>`;
+    return `<div class="pl-r ${cls}"><span class="pl-n">${i + 1}</span><span class="pl-p">${p ? f(p.kg, p.reps) + (p.rpe !== '' && p.rpe != null ? ` <em>@${fmtKg(+p.rpe)}</em>` : p.target?.rpe != null ? ` <em class="pv">@${fmtKg(+p.target.rpe)}?</em>` : '') : '–'}</span><span class="pl-t">${today}${arrow}</span></div>`;
   }).join('');
   const when = lp ? new Date(lp.session.start).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) : '';
   let rule;
@@ -1417,6 +1417,7 @@ const actions = {
     if (s.kg === '' && rec?.kg != null) s.kg = rec.kg;
     if (s.reps === '' && rec?.reps != null) s.reps = rec.reps;
     if (s.reps === '') { info('Indique le nombre de répétitions.'); return; }
+    if ((s.rpe === '' || s.rpe == null) && s.type !== 'warmup' && s.target?.rpe != null) s.rpe = s.target.rpe; // le RPE affiché est celui qui est noté
     if (s.lr) { if (s.Lkg === '' || s.Lkg == null) s.Lkg = s.kg; if (s.Lreps === '' || s.Lreps == null) s.Lreps = s.reps; }
     const now = Date.now();
     const prev = S.active.exercises.flatMap(e => e.sets).filter(x => x.done && x.doneAt).map(x => new Date(x.doneAt).getTime()).sort((a, b) => b - a)[0];
@@ -1927,43 +1928,62 @@ async function swEnd() {
 document.addEventListener('touchend', swEnd); document.addEventListener('touchcancel', swEnd);
 
 // ------------------------------------------------------------------ Appui long sur un exercice = le monter ou le descendre
+// Positions en coordonnées de page (elles restent justes quand la page défile pendant le geste)
 const exDrag = { t: null, on: false };
+const pageY = () => window.scrollY;
 document.addEventListener('touchstart', e => {
   const head = e.target.closest('.card.ex .exhead'); if (!head || !S.active || e.touches.length > 1 || e.target.closest('.optbtn')) return;
-  const card = head.closest('.card.ex'), y0 = e.touches[0].clientY;
-  exDrag.y = y0; exDrag.card = card; exDrag.from = +card.dataset.ei; exDrag.moved = false;
+  const card = head.closest('.card.ex');
+  exDrag.y = e.touches[0].clientY; exDrag.card = card; exDrag.from = +card.dataset.ei;
   clearTimeout(exDrag.t);
   exDrag.t = setTimeout(() => {
-    // on replie tout pour déplacer facilement, puis on place la carte sous le doigt
+    exDrag.t = null;
     const list = [...document.querySelectorAll('.card.ex')];
+    // on replie tout pour déplacer facilement, puis on ramène la carte sous le doigt
     main.classList.add('reorder'); card.classList.add('lift');
-    const r = card.getBoundingClientRect();
-    exDrag.off = exDrag.y - (r.top + r.height / 2);
-    exDrag.rects = list.map(c => c.getBoundingClientRect());
-    exDrag.list = list; exDrag.h = r.height + 12; exDrag.on = true; exDrag.to = exDrag.from;
-    card.style.transform = `translateY(${exDrag.off}px)`;
+    let r = card.getBoundingClientRect();
+    window.scrollBy(0, r.top + r.height / 2 - exDrag.y);
+    r = card.getBoundingClientRect();
+    exDrag.list = list; exDrag.from = list.indexOf(card); exDrag.to = exDrag.from;
+    exDrag.mids = list.map(c => { const b = c.getBoundingClientRect(); return b.top + pageY() + b.height / 2; });
+    const gap = list.length > 1 ? (list[1].getBoundingClientRect().top - list[0].getBoundingClientRect().bottom) : 12;
+    exDrag.h = r.height + Math.max(0, gap);
+    // la carte suit le doigt par son centre
+    exDrag.y0 = r.top + pageY() + r.height / 2; exDrag.cy = exDrag.y; exDrag.on = true;
+    exDrag.place();
+    exDrag.raf = requestAnimationFrame(exDrag.tick);
     toast('Glisse pour déplacer l\'exercice');
-  }, 450);
+  }, 420);
 }, { passive: true });
+exDrag.place = () => {
+  const yp = exDrag.cy + pageY();
+  exDrag.card.style.transform = `translateY(${yp - exDrag.y0}px)`;
+  let to = exDrag.from;
+  exDrag.mids.forEach((m, i) => { if (i > exDrag.from && yp > m) to = Math.max(to, i); if (i < exDrag.from && yp < m) to = Math.min(to, i); });
+  exDrag.to = to;
+  exDrag.list.forEach((c, i) => { if (i === exDrag.from) return; const sh = i > exDrag.from && i <= to ? -exDrag.h : i < exDrag.from && i >= to ? exDrag.h : 0; c.style.transform = sh ? `translateY(${sh}px)` : ''; });
+};
+// défilement automatique près des bords, même si le doigt ne bouge plus
+exDrag.tick = () => {
+  if (!exDrag.on) return;
+  const y = exDrag.cy, top = 110, bot = innerHeight - 150;
+  const v = y < top ? -Math.ceil((top - y) / 6) : y > bot ? Math.ceil((y - bot) / 6) : 0;
+  if (v) { const before = pageY(); window.scrollBy(0, v); if (pageY() !== before) exDrag.place(); }
+  exDrag.raf = requestAnimationFrame(exDrag.tick);
+};
 document.addEventListener('touchmove', e => {
   if (!exDrag.on) { if (exDrag.t && Math.abs(e.touches[0].clientY - exDrag.y) > 8) { clearTimeout(exDrag.t); exDrag.t = null; } return; }
   e.preventDefault();
-  const y = e.touches[0].clientY, dy = y - exDrag.y + exDrag.off;
-  exDrag.card.style.transform = `translateY(${dy}px)`;
-  let to = exDrag.from;
-  exDrag.rects.forEach((r, i) => { if (i === exDrag.from) return; const mid = r.top + r.height / 2; if (i > exDrag.from && y > mid) to = Math.max(to, i); if (i < exDrag.from && y < mid) to = Math.min(to, i); });
-  exDrag.to = to;
-  exDrag.list.forEach((c, i) => { if (i === exDrag.from) return; const sh = i > exDrag.from && i <= to ? -exDrag.h : i < exDrag.from && i >= to ? exDrag.h : 0; c.style.transform = sh ? `translateY(${sh}px)` : ''; });
-  if (y < 90) window.scrollBy(0, -12); else if (y > innerHeight - 140) window.scrollBy(0, 12);
+  exDrag.cy = e.touches[0].clientY; exDrag.place();
 }, { passive: false });
 function exDragEnd() {
   clearTimeout(exDrag.t); exDrag.t = null;
   if (!exDrag.on) return;
-  exDrag.on = false; main.classList.remove('reorder');
+  exDrag.on = false; cancelAnimationFrame(exDrag.raf); main.classList.remove('reorder');
   exDrag.list.forEach(c => { c.style.transform = ''; c.classList.remove('lift'); });
   exDrag.justDropped = true; setTimeout(() => { exDrag.justDropped = false; }, 400);
   const { from, to } = exDrag;
-  if (to !== from) { const a = S.active.exercises; const [m] = a.splice(from, 1); a.splice(to, 0, m); save(); toast(`Exercice déplacé en position ${to + 1}`); }
+  if (to !== from) { const a = S.active.exercises; const [m] = a.splice(from, 1); a.splice(to, 0, m); ui.exTog = new WeakMap(); save(); toast(`Exercice déplacé en position ${to + 1}`); }
   render();
 }
 document.addEventListener('touchend', exDragEnd); document.addEventListener('touchcancel', exDragEnd);
