@@ -543,7 +543,7 @@ function planBox(ex, e, lp, curSet) {
     }
     let arrow = '';
     if (p && !s.done) { const r = recFor(ex, si); arrow = r.kg != null && r.kg > +p.kg + 0.001 ? '<i class="up">▲ kg</i>' : r.kg != null && r.kg < +p.kg - 0.001 ? '<i class="dn">▼ kg</i>' : +r.reps > +p.reps ? `<i class="up">+${+r.reps - +p.reps}</i>` : '<i>=</i>'; }
-    return `<div class="pl-r ${cls}"><span class="pl-n">${i + 1}</span><span class="pl-p">${p ? f(p.kg, p.reps) : '–'}</span><span class="pl-t">${today}${arrow}</span></div>`;
+    return `<div class="pl-r ${cls}"><span class="pl-n">${i + 1}</span><span class="pl-p">${p ? f(p.kg, p.reps) + (p.rpe !== '' && p.rpe != null ? ` <em>@${fmtKg(+p.rpe)}</em>` : '') : '–'}</span><span class="pl-t">${today}${arrow}</span></div>`;
   }).join('');
   const when = lp ? new Date(lp.session.start).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) : '';
   let rule;
@@ -552,7 +552,7 @@ function planBox(ex, e, lp, curSet) {
   else if (upToday) rule = `La charge monte aujourd'hui : tu as fait ${hi} reps sur toutes les séries la dernière fois. Repars à ${lo} reps et remonte vers ${hi}.`;
   else rule = `Passe à <b>${fmtKg(nextLoad(S, todayKg))} kg</b> dès que tu fais <b>${hi} reps sur les ${ws.length} séries</b> (RPE 9 max). D'ici là, garde ${fmtKg(todayKg)} kg et ajoute 1 rep par série à chaque séance.`;
   return `<div class="plan">
-    <div class="pl-r pl-h"><span class="pl-n">Série</span><span class="pl-p">${lp ? `Dernière fois${lp.other ? ` (${esc((lp.session.programName || '').split(' ')[0])})` : ''} · ${when}` : 'Dernière fois'}</span><span class="pl-t">Aujourd'hui</span></div>
+    <div class="pl-r pl-h"><span class="pl-n">N°</span><span class="pl-p">${lp ? `Dernière fois${lp.other ? ` (${esc((lp.session.programName || '').split(' ')[0])})` : ''} · ${when}` : 'Dernière fois'}</span><span class="pl-t">Aujourd'hui</span></div>
     ${rows}
     ${!lp ? `<p class="pl-none">Première fois dans cette séance : pas encore de repère.</p>` : ''}
     <p class="pl-rule">${rule}</p>

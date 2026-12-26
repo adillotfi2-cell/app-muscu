@@ -1379,3 +1379,5 @@ legend { font-family: var(--mono); letter-spacing: .1em; text-transform: upperca
 .day-big { line-height: 1 !important; margin-bottom: 8px; }
 .streak-card .big-n { line-height: 1.1 !important; margin-bottom: 4px; display: inline-block; }
 input[data-f$=".name"] { padding-left: 10px !important; padding-right: 8px !important; text-overflow: ellipsis; }
+.pl-p em { font-style: normal; color: var(--gold); }
+.pl-r { grid-template-columns: 34px minmax(0, 1.1fr) minmax(0, 1fr) !important; font-size: 13px !important; }
