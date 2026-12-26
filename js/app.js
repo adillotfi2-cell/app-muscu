@@ -229,7 +229,9 @@ function boardHTML() {
   const nx = nextProgram(S);
   if (!withData.some(p => p.id === ui.hp)) ui.hp = withData.some(p => p.id === nx?.id) ? nx.id : finishedSessions(S).find(s => withData.some(p => p.id === s.programId)).programId;
   const P = prog(ui.hp), D = seanceSeries(S, ui.hp);
-  const ids = [...new Set(P.exercises.map(e => e.exId))].filter(id => D.ex[id]);
+  // exercices du programme actuel qui figurent dans la dernière fois où la séance a été faite (un exercice retiré ou plus fait n'apparaît plus)
+  const lastIn = new Set((finishedSessions(S).find(x => x.programId === ui.hp)?.exercises || []).filter(e => e.sets.some(t => t.done)).map(e => e.exId));
+  const ids = [...new Set(P.exercises.map(e => e.exId))].filter(id => D.ex[id] && lastIn.has(id));
   if (ui.hx && !D.ex[ui.hx]) ui.hx = null;
   const X = ui.hx && D.ex[ui.hx];
   const chart = X ? lineChart(X.map(p => ({ x: p.x, y: p.kg })), { unit: 'kg', height: 150 }) : lineChart(D.ton, { unit: 'kg', height: 150 });
@@ -1715,7 +1717,15 @@ const actions = {
   },
   exUp(el) { closePicker(); move(S.active.exercises, +el.dataset.ei, -1); save(); render(); },
   exDown(el) { closePicker(); move(S.active.exercises, +el.dataset.ei, 1); save(); render(); },
-  async exDel(el) { closePicker(); if (await ask('Retirer cet exercice de la séance ?')) { S.active.exercises.splice(+el.dataset.ei, 1); save(); render(); } },
+  async exDel(el) {
+    closePicker();
+    const A = S.active, ex = A.exercises[+el.dataset.ei], P = prog(A.programId), inP = P?.exercises.some(e => e.exId === ex.exId);
+    const r = await ask(inP ? { title: 'Retirer cet exercice ?', text: `Aujourd'hui seulement, ou aussi de ton programme ${P.name.split(' ')[0]} pour les prochaines fois ?\n(Touche à côté pour annuler.)`, cancel: "Aujourd'hui seulement", ok: 'Aussi du programme' } : 'Retirer cet exercice de la séance ?');
+    if (r == null || (!inP && !r)) return;
+    A.exercises.splice(+el.dataset.ei, 1);
+    if (inP && r) { P.exercises = P.exercises.filter(e => e.exId !== ex.exId); toast(`Retiré aussi de ${P.name.split(' ')[0]}`); }
+    save(); render();
+  },
   addSessionEx() { openPicker(id => addToSession(id, true)); },
   async finishSession() {
     const A = S.active;
