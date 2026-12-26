@@ -2,7 +2,7 @@ import { load, persist, resetAll, uid, allExercises, findExercise, MUSCLES, MAX_
 import { EQUIPMENT, slug } from './exercises.js';
 import { bodyHTML, paintBodies, muscleAt } from './body.js';
 import { HABITS, habitList, habitState, dayScore } from './daily.js';
-import { muscleToday, trainingStreak, progressBoard } from './logic.js';
+import { muscleToday, trainingStreak, seanceSeries } from './logic.js';
 import { MEASURES, GENERAL_RULES, analyse, bfCategory, whtrCategory, isFull, monthlyDue } from './measures.js';
 import { POSES, PHOTO_RULES, addPhoto, delPhoto, listPhotos, toJpeg, fileToJpeg, startCam, stopCam } from './photos.js';
 import { computeTrophies, trophyLevels, weekStreak, TIERS } from './trophies.js';
@@ -214,30 +214,35 @@ function shiftWeek() {
   const sc = document.getElementById('wkscroll'); if (!sc) return;
   sc.scrollTo({ left: WK_PAST * 7 * sc.clientWidth / 7, behavior: 'smooth' });
 }
-// Haut de l'accueil : ce qui compte pour progresser, toujours d'une séance à la même séance
+// Haut de l'accueil : courbe de progression, toujours d'une séance à la même séance (S1 avec S1)
+function spark(v) {
+  if (v.length < 2) return '<svg class="spk" viewBox="0 0 64 22"></svg>';
+  const a = Math.min(...v), b = Math.max(...v), r = b - a || 1;
+  const pts = v.map((y, i) => `${(i / (v.length - 1) * 60 + 2).toFixed(1)},${(19 - (y - a) / r * 16).toFixed(1)}`).join(' ');
+  const up = v[v.length - 1] >= v[0];
+  return `<svg class="spk" viewBox="0 0 64 22"><polyline points="${pts}" fill="none" stroke="${up ? '#c9a961' : '#c21217'}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+}
 function boardHTML() {
-  const B = progressBoard(S), sn = s => esc((s.programName || '').split(' ')[0]);
-  const ago = d => { const n = Math.round((new Date(localDay(new Date())) - new Date(localDay(d))) / 864e5); return n === 0 ? "aujourd'hui" : n === 1 ? 'hier' : `il y a ${n} jours`; };
-  const nm = id => esc(findExercise(S, id).name);
-  if (!B.last) return `<section class="board"><p class="bd-empty">Fais ta première séance : ta progression s'affichera ici, séance par séance.</p></section>`;
-  const L = B.last, tot = L.up + L.same + L.down;
-  const signed = (v, u = '') => (v > 0 ? '+' : v < 0 ? '−' : '±') + fmtKg(Math.abs(v)) + u;
-  return `<section class="board">
-    <div class="bd-tiles">
-      <div class="bd-t"><b>${B.week}</b><span>séance${B.week > 1 ? 's' : ''} cette semaine${B.streak > 1 ? `<br>${B.streak} jours d'affilée` : ''}</span></div>
-      <div class="bd-t ${B.nRecords ? 'hot' : ''}"><b>${B.nRecords}</b><span>record${B.nRecords > 1 ? 's' : ''} sur 7 jours</span></div>
-      ${B.weight ? `<a class="bd-t" href="#/weight"><b>${B.weight.avg.toFixed(1).replace(".", ",")}</b><span>kg, moyenne 7 jours${B.weight.delta != null ? `<br>${signed(Math.round(B.weight.delta * 10) / 10, ' kg')} sur 7 jours` : ''}</span></a>` : `<a class="bd-t" href="#/weight"><b>–</b><span>pas de pesée cette semaine</span></a>`}
+  const sn = p => esc(p.name.split(' ')[0]);
+  const withData = S.programs.filter(p => finishedSessions(S).some(s => s.programId === p.id));
+  if (!withData.length) return `<section class="board"><p class="bd-empty">Fais ta première séance : la courbe de ta progression s'affichera ici, séance par séance.</p></section>`;
+  const nx = nextProgram(S);
+  if (!withData.some(p => p.id === ui.hp)) ui.hp = withData.some(p => p.id === nx?.id) ? nx.id : finishedSessions(S).find(s => withData.some(p => p.id === s.programId)).programId;
+  const P = prog(ui.hp), D = seanceSeries(S, ui.hp);
+  const ids = P.exercises.map(e => e.exId).filter(id => D.ex[id]).concat(Object.keys(D.ex).filter(id => !P.exercises.some(e => e.exId === id)));
+  if (ui.hx && !D.ex[ui.hx]) ui.hx = null;
+  const X = ui.hx && D.ex[ui.hx];
+  const chart = X ? lineChart(X.map(p => ({ x: p.x, y: p.kg })), { unit: 'kg', height: 150 }) : lineChart(D.ton, { unit: 'kg', height: 150 });
+  return `<section class="board pg">
+    <div class="pg-chips">${withData.map(p => `<button class="${p.id === ui.hp ? 'on' : ''}" data-a="hpSel" data-pid="${p.id}">${sn(p)}${p.id === nx?.id ? '<i>du jour</i>' : ''}</button>`).join('')}</div>
+    <div class="pg-card">
+      <p class="pg-k">${X ? `${esc(findExercise(S, ui.hx).name)}<span>charge de ta meilleure série, en ${sn(P)}</span>` : `${esc(P.name)}<span>tonnage de la séance, ${D.n} fois</span>`}</p>
+      ${chart}
+      ${X ? `<button class="pg-back" data-a="hxSel" data-ex="">Revenir au tonnage de la séance</button>` : ''}
     </div>
-    <a class="bd-last" href="#/history/${L.s.id}">
-      <p class="bd-k">Dernière séance : ${sn(L.s)}, ${ago(L.s.start)}</p>
-      ${L.prev && tot ? `<p class="bd-sub">Par rapport à la ${sn(L.s)} du ${new Date(L.prev.start).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })}</p>
-      <div class="bd-bar">${L.up ? `<i class="up" style="flex:${L.up}"></i>` : ''}${L.same ? `<i class="eq" style="flex:${L.same}"></i>` : ''}${L.down ? `<i class="dn" style="flex:${L.down}"></i>` : ''}</div>
-      <p class="bd-leg"><span class="up">${L.up} en progrès</span><span class="eq">${L.same} stable${L.same > 1 ? 's' : ''}</span><span class="dn">${L.down} en baisse</span>${L.tonPct != null ? `<span>tonnage ${signed(L.tonPct, ' %')}</span>` : ''}</p>`
-      : `<p class="bd-sub">Première ${sn(L.s)} enregistrée : la prochaine sera comparée à celle-ci.</p>`}
-    </a>
-    ${B.records.length ? `<div class="bd-list"><p class="bd-k">Records récents</p>${B.records.map(r => `<p class="bd-li bd-rec"><span>${nm(r.exId)}</span><em>${fmtKg(r.x.top.kg)} kg × ${r.x.top.reps} · ${sn(r.x.s)}</em></p>`).join('')}</div>` : ''}
-    ${B.stalls.length ? `<div class="bd-list"><p class="bd-k">À surveiller</p>${B.stalls.map(r => `<p class="bd-li bd-stl"><span>${nm(r.exId)}</span><em>${sn(r.x.s)} : rien gagné sur les ${r.n} dernières</em></p>`).join('')}
-      <p class="bd-tip">Garde la charge et vise +1 rep par série. Si ça bloque encore à la séance suivante, baisse la charge d'environ 5 % et remonte.</p></div>` : ''}
+    <div class="pg-list">${ids.map(id => { const h = D.ex[id], f = h[0], l = h[h.length - 1], dk = l.kg - f.kg;
+      return `<button class="pg-row ${id === ui.hx ? 'on' : ''}" data-a="hxSel" data-ex="${id}"><span class="pg-n">${esc(findExercise(S, id).name)}</span>${spark(h.map(p => p.e1))}<span class="pg-v"><b>${fmtKg(l.kg)} × ${l.reps}</b><em class="${h.length < 2 ? '' : dk > 0 || (dk === 0 && l.reps > f.reps) ? 'up' : dk < 0 || l.reps < f.reps ? 'dn' : ''}">${h.length < 2 ? '1re fois' : dk ? (dk > 0 ? '+' : '−') + fmtKg(Math.abs(dk)) + ' kg' : (l.reps - f.reps > 0 ? '+' : l.reps < f.reps ? '−' : '±') + Math.abs(l.reps - f.reps) + ' rep'}</em></span></button>`; }).join('')}
+      <p class="pg-note">Écarts mesurés depuis la première ${sn(P)} enregistrée. Touche un exercice pour voir sa courbe.</p></div>
   </section>`;
 }
 function viewHome() {
@@ -1376,6 +1381,8 @@ const move = (arr, i, d) => { const j = i + d; if (j < 0 || j >= arr.length) ret
 
 let shootBusy = false;
 const actions = {
+  hpSel(el) { ui.hp = el.dataset.pid; ui.hx = null; render(); },
+  hxSel(el) { ui.hx = el.dataset.ex || null; render(); if (ui.hx) document.querySelector('.pg-card')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); },
   ci(el) { ui.checkin[el.dataset.k] = +el.dataset.v; render(); },
   hbInfo(el) { const h = HABITS.find(x => x.id === el.dataset.id); if (h) info(`${h.icon} ${h.name} : ${h.why}`); },
   hbAdd(el) {

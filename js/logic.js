@@ -660,33 +660,11 @@ const perfOf = ex => {
   for (const s of w) { const v = e1rm(+s.kg || 0, +s.reps); if (v > best) { best = v; top = s; } reps += +s.reps; }
   return { best, reps, top };
 };
-const cmpPerf = (a, b) => (a.best > 0 || b.best > 0) && Math.abs(a.best - b.best) > b.best * 0.005 ? Math.sign(a.best - b.best) : Math.sign(a.reps - b.reps);
-export function progressBoard(S, now = Date.now()) {
-  const fs = finishedSessions(S), day = 864e5, hist = {};
-  for (const s of fs) for (const ex of s.exercises) { const p = perfOf(ex); if (p) (((hist[s.programId] ||= {})[ex.exId]) ||= []).push({ ...p, s }); }
-  const records = [], stalls = [];
-  for (const [pid, m] of Object.entries(hist)) for (const [exId, h] of Object.entries(m)) {
-    const i = h.findIndex((x, j) => j < h.length - 1 && x.best > 0 && x.best > Math.max(...h.slice(j + 1).map(y => y.best)) * 1.005);
-    if (i >= 0 && now - new Date(h[i].s.start) < 7 * day) records.push({ exId, pid, x: h[i] });
-    let n = 0; while (n < h.length - 1 && cmpPerf(h[n], h[n + 1]) <= 0) n++;
-    if (n >= 2 && now - new Date(h[0].s.start) < 21 * day) stalls.push({ exId, pid, n, x: h[0] });
-  }
-  records.sort((a, b) => new Date(b.x.s.start) - new Date(a.x.s.start));
-  stalls.sort((a, b) => b.n - a.n);
-  // dernière séance contre la précédente de la même séance
-  let last = null;
-  const L = fs[0];
-  if (L) {
-    const prev = fs.find(s => s !== L && s.programId === L.programId);
-    const c = { up: 0, same: 0, down: 0, fresh: 0 };
-    for (const ex of L.exercises) { const a = perfOf(ex); if (!a) continue; const pe = prev?.exercises.find(e => e.exId === ex.exId), b = pe && perfOf(pe); if (!b) { c.fresh++; continue; } const r = cmpPerf(a, b); c[r > 0 ? 'up' : r < 0 ? 'down' : 'same']++; }
-    const tA = sessionStats(S, L).tonnage, tB = prev ? sessionStats(S, prev).tonnage : 0;
-    last = { s: L, prev, ...c, tonPct: tB > 0 ? Math.round((tA - tB) / tB * 100) : null };
-  }
-  // semaine et poids
-  const [ws, we] = weekBounds(S, 0);
-  const week = fs.filter(s => new Date(s.start) >= ws && new Date(s.start) < we).length;
-  const W = (S.measures || []).filter(m => +m.weight > 0), wa = (a, b) => { const v = W.filter(m => now - new Date(m.date) >= a * day && now - new Date(m.date) < b * day).map(m => +m.weight); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : null; };
-  const w7 = wa(0, 7), w14 = wa(7, 14);
-  return { last, records: records.slice(0, 3), nRecords: records.length, stalls: stalls.slice(0, 3), week, streak: trainingStreak(S), weight: w7 != null ? { avg: w7, delta: w14 != null ? w7 - w14 : null } : null };
+// Courbe de progression d'une séance (S1 avec S1) : tonnage par séance et meilleure série de chaque exercice
+export function seanceSeries(S, pid) {
+  const ss = finishedSessions(S).filter(s => s.programId === pid).reverse();
+  const ton = ss.map(s => ({ x: s.start, y: Math.round(sessionStats(S, s).tonnage) })).filter(p => p.y > 0);
+  const ex = {};
+  for (const s of ss) for (const e of s.exercises) { const p = perfOf(e); if (p) (ex[e.exId] ||= []).push({ x: s.start, kg: +p.top.kg || 0, reps: +p.top.reps, e1: p.best }); }
+  return { n: ss.length, ton, ex };
 }
