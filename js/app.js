@@ -223,28 +223,28 @@ function spark(v) {
   return `<svg class="spk" viewBox="0 0 64 22"><polyline points="${pts}" fill="none" stroke="${up ? '#c9a961' : '#c21217'}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
 }
 function boardHTML() {
-  const sn = p => esc(p.name.split(' ')[0]);
-  const withData = S.programs.filter(p => seanceSeries(S, p.id).n > 0);
-  if (!withData.length) return `<section class="board"><p class="bd-empty">Fais ta première séance : la courbe de ta progression s'affichera ici, séance par séance.</p></section>`;
+  const sn = p => esc(p.name.split(' — ')[0]);
+  const withData = S.programs;
+  if (!S.programs.some(p => seanceSeries(S, p.id).n > 0)) return `<section class="board"><p class="bd-empty">Fais ta première séance : la courbe de ta progression s'affichera ici, séance par séance.</p></section>`;
   const nx = nextProgram(S);
-  if (!withData.some(p => p.id === ui.hp)) ui.hp = withData.some(p => p.id === nx?.id) ? nx.id : finishedSessions(S).find(s => withData.some(p => p.id === s.programId)).programId;
+  if (!withData.some(p => p.id === ui.hp)) ui.hp = nx?.id || S.programs[0].id;
   const P = prog(ui.hp), D = seanceSeries(S, ui.hp);
-  // exercices du programme actuel qui figurent dans la dernière fois où la séance a été faite (un exercice retiré ou plus fait n'apparaît plus)
-  const lastIn = new Set((finishedSessions(S).find(x => x.programId === ui.hp)?.exercises || []).filter(e => e.sets.some(t => t.done)).map(e => e.exId));
-  const ids = [...new Set(P.exercises.map(e => e.exId))].filter(id => D.ex[id] && lastIn.has(id));
+  const ids = [...new Set(P.exercises.map(e => e.exId))]; // le programme réel, dans son ordre, même les exercices pas encore faits
   if (ui.hx && !D.ex[ui.hx]) ui.hx = null;
   const X = ui.hx && D.ex[ui.hx];
-  const chart = X ? lineChart(X.map(p => ({ x: p.x, y: p.kg })), { unit: 'kg', height: 150 }) : lineChart(D.ton, { unit: 'kg', height: 150 });
+  const chart = !D.n ? `<p class="bd-sub">Pas encore de ${sn(P)} enregistrée avec ce programme : la courbe démarrera après ta prochaine ${sn(P)}.</p>` : X ? lineChart(X.map(p => ({ x: p.x, y: p.kg })), { unit: 'kg', height: 150 }) : lineChart(D.ton, { unit: 'kg', height: 150 });
   return `<section class="board pg">
     <div class="pg-chips">${withData.map(p => `<button class="${p.id === ui.hp ? 'on' : ''}" data-a="hpSel" data-pid="${p.id}">${sn(p)}${p.id === nx?.id ? '<i>du jour</i>' : ''}</button>`).join('')}</div>
     <div class="pg-card">
-      <p class="pg-k">${X ? `${esc(findExercise(S, ui.hx).name)}<span>charge de ta meilleure série, en ${sn(P)}</span>` : `${esc(P.name)}<span>tonnage des exercices du programme actuel, ${D.n} fois</span>`}</p>
+      <p class="pg-k">${X ? `${esc(findExercise(S, ui.hx).name)}<span>charge de ta meilleure série, en ${sn(P)}</span>` : `${esc(P.name)}<span>${D.n ? `tonnage des exercices du programme actuel, ${D.n} fois` : "programme actuel"}</span>`}</p>
       ${chart}
       ${X ? `<button class="pg-back" data-a="hxSel" data-ex="">Revenir au tonnage de la séance</button>` : ''}
     </div>
-    <div class="pg-list">${ids.map(id => { const h = D.ex[id], f = h[0], l = h[h.length - 1], dk = l.kg - f.kg;
+    <div class="pg-list">${ids.map(id => { const h = D.ex[id];
+      if (!h) return `<div class="pg-row none"><span class="pg-n">${esc(findExercise(S, id).name)}</span><svg class="spk" viewBox="0 0 64 22"></svg><span class="pg-v"><em>pas encore fait</em></span></div>`;
+      const f = h[0], l = h[h.length - 1], dk = l.kg - f.kg;
       return `<button class="pg-row ${id === ui.hx ? 'on' : ''}" data-a="hxSel" data-ex="${id}"><span class="pg-n">${esc(findExercise(S, id).name)}</span>${spark(h.map(p => p.e1))}<span class="pg-v"><b>${fmtKg(l.kg)} × ${l.reps}</b><em class="${h.length < 2 ? '' : dk > 0 || (dk === 0 && l.reps > f.reps) ? 'up' : dk < 0 || l.reps < f.reps ? 'dn' : ''}">${h.length < 2 ? '1re fois' : dk ? (dk > 0 ? '+' : '−') + fmtKg(Math.abs(dk)) + ' kg' : (l.reps - f.reps > 0 ? '+' : l.reps < f.reps ? '−' : '±') + Math.abs(l.reps - f.reps) + ' rep'}</em></span></button>`; }).join('')}
-      <p class="pg-note">Seuls les exercices de ton programme actuel de ${sn(P)} sont suivis. Écarts depuis la première fois. Touche un exercice pour voir sa courbe.</p></div>
+      <p class="pg-note">Exercices de ton programme actuel de ${sn(P)}, dans l'ordre. Écarts depuis la première fois. Touche un exercice pour voir sa courbe.</p></div>
   </section>`;
 }
 function viewHome() {

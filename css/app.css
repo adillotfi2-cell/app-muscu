@@ -1476,3 +1476,4 @@ main.reorder .card.ex.lift { box-shadow: 0 0 0 2px #ffffff, 0 18px 50px rgba(0,0
 .pg-v em.up { color: var(--gold); }
 .pg-v em.dn { color: var(--red2); }
 .pg-note { margin: 10px 0 0; font-size: 12px; line-height: 1.4; color: var(--mut); }
+.pg-row.none .pg-n { color: var(--mut); }
