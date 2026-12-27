@@ -349,7 +349,7 @@ function syncProgram(A) {
   const before = JSON.stringify(p.exercises);
   const old = p.exercises;
   const subbed = new Set(A.exercises.filter(e => e.remplace).map(e => e.remplace)), kept = new Set();
-  p.exercises = A.exercises.map(ex => {
+  p.exercises = A.exercises.filter(ex => !ex.todayOnly).map(ex => {
     // exercice remplacé (en tout ou en partie) : le programme garde l'original tel qu'il était
     const orig = ex.remplace || (subbed.has(ex.exId) ? ex.exId : null);
     if (orig) {
@@ -369,6 +369,8 @@ function syncProgram(A) {
       }),
     };
   }).filter(Boolean);
+  // exercices retirés « aujourd'hui seulement » : ils reprennent leur place dans le programme
+  for (const k of (A.skipped || []).slice().sort((a, b) => a.pos - b.pos)) if (!p.exercises.some(e => e.exId === k.pe.exId)) p.exercises.splice(Math.min(k.pos, p.exercises.length), 0, k.pe);
   return JSON.stringify(p.exercises) !== before;
 }
 // Réglages de l'exercice (matériel, unilatéral) : ceux du programme s'ils y sont, sinon ceux de la dernière fois
@@ -1295,6 +1297,9 @@ function addToSession(id, stay) {
   if (!S.active) return;
   const ex = sessionExercise({ exId: id, note: '', sets: [1, 2, 3].map(() => defaultTarget(S, id)) });
   S.active.exercises.push(ex); save();
+  // ajout pendant la séance : pour aujourd'hui seulement, ou aussi dans le programme
+  ask({ icon: '➕', title: 'Garder cet exercice dans ton programme ?', text: `${findExercise(S, id).name}\n(Touche à côté = aujourd'hui seulement.)`, danger: false, cancel: "Aujourd'hui seulement", ok: 'Aussi au programme' })
+    .then(r => { if (!r) { ex.todayOnly = true; save(); toast("Ajouté pour aujourd'hui seulement"); } });
   if (!stay) { toast(`✓ ${findExercise(S, id).name} ajouté à la séance`); go('#/session'); }
   render();
   const ei = S.active.exercises.length - 1; ui.exTog?.set(S.active.exercises[ei], true); render();
@@ -1694,6 +1699,7 @@ const actions = {
     const r = await ask(inP ? { title: 'Retirer cet exercice ?', text: `Aujourd'hui seulement, ou aussi de ton programme ${P.name.split(' ')[0]} pour les prochaines fois ?\n(Touche à côté pour annuler.)`, cancel: "Aujourd'hui seulement", ok: 'Aussi du programme' } : 'Retirer cet exercice de la séance ?');
     if (r == null || (!inP && !r)) return;
     A.exercises.splice(+el.dataset.ei, 1);
+    if (inP && !r) { const i = P.exercises.findIndex(e => e.exId === ex.exId); (A.skipped ||= []).push({ pos: i, pe: structuredClone(P.exercises[i]) }); toast("Retiré pour aujourd'hui, il reste dans le programme"); }
     if (inP && r) { P.exercises = P.exercises.filter(e => e.exId !== ex.exId); toast(`Retiré aussi de ${P.name.split(' ')[0]}`); }
     save(); render();
   },
