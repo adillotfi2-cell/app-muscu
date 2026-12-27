@@ -325,24 +325,15 @@ function viewCheckin(pid) {
   const p = S.programs.find(x => x.id === pid);
   if (!p) return '<p>Programme introuvable.</p>';
   if (S.active) return `<div class="card">Une séance est déjà en cours. <a href="#/session">La reprendre</a></div>`;
-  const c = ui.checkin;
   const bf = ui.backfill;
+  // plus de questionnaire de forme (retiré le 27/12/2026) : la séance démarre directement, l'échauffement reste
+  if (!bf) { queueMicrotask(() => actions.startSession({ dataset: { id: p.id } })); return ''; }
   return `
   <header class="top"><a href="#/" class="back">‹</a><h1>${bf ? 'Séance oubliée' : 'Avant la séance'}</h1></header>
   ${bf ? `<div class="card hl"><b>${esc(p.name)}</b><div class="muted small">Séance du ${new Date(bf.date).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
     <div class="row"><label class="grow">Début<input type="time" data-f="bf.start" value="${bf.start}"></label><label class="grow">Fin<input type="time" data-f="bf.end" value="${bf.end}"></label></div>
     <button class="btn sm ghost" data-a="bfCancel">Annuler la saisie passée</button></div>`
     : `<div class="card"><b>${esc(p.name)}</b><div class="muted">Nous sommes le ${fmtDT(new Date())} · créneau ${SLOTS[slotOf(new Date())]}</div></div>`}
-  <div class="card">
-    <p class="muted">Comment te sens-tu ? Choisis une réponse rapide, ou règle la jauge au pourcentage près en la touchant ou en glissant le doigt.</p>
-    ${CHECKIN.map(([k, n, lo, hi]) => `<div class="cig">
-      <div class="row sb"><span>${n}</span><b class="cv" id="cv-${k}">${c[k] != null ? ciPct(c[k]) + ' %' : 'à remplir'}</b></div>
-      <div class="cbar ${c[k] != null ? 'set' : ''}" data-ck="${k}"><div class="cfill" style="width:${c[k] != null ? ciPct(c[k]) : 0}%"></div><i style="left:25%"></i><i style="left:33.33%"></i><i style="left:50%"></i><i style="left:66.67%"></i><i style="left:75%"></i></div>
-      <div class="row sb ends"><span>${lo}</span><span>${hi}</span></div>
-      <div class="cichips">${CI_QUICK[k].map((t, i) => `<button class="cichip ${c[k] != null && Math.abs(ciPct(c[k]) - i * 25) < 1 ? 'on' : ''}" data-a="ciQuick" data-k="${k}" data-p="${i * 25}"><span>${CI_EMO[i]}</span>${t}</button>`).join('')}</div>
-    </div>`).join('')}
-    <textarea data-f="ci.note" placeholder="Note (repas, douleur, contexte…)">${esc(c.note || '')}</textarea>
-  </div>
   <button class="btn big" data-a="startSession" data-id="${p.id}">${bf ? 'Saisir la séance' : 'Démarrer la séance'}</button>`;
 }
 

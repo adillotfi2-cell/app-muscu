@@ -486,7 +486,7 @@ export function recapText(S, from, to, label) {
     const st = sessionStats(S, s);
     const c = s.checkin || {};
     L.push('', `--- ${fmtDate(s.start)} ${fmtTime(s.start)}–${fmtTime(s.end)} (${SLOTS[s.slot || slotOf(s.start)]}, ${fmtDur(st.dur)} d'entraînement${st.warm >= 60000 ? ` + ${fmtDur(st.warm)} d'échauffement` : ''}) · ${s.programName}${s.salle ? ' · salle : ' + s.salle : ''}`);
-    L.push(`Forme : ${CHECKIN.map(([k, n]) => `${n} ${fmtCi(c[k])}`).join(', ')}${c.note ? ' · « ' + c.note + ' »' : ''}`);
+    if (CHECKIN.some(([k]) => c[k] != null) || c.note) L.push(`Forme : ${CHECKIN.map(([k, n]) => `${n} ${fmtCi(c[k])}`).join(', ')}${c.note ? ' · « ' + c.note + ' »' : ''}`); // questionnaire retiré le 27/12/2026 : rien pour les nouvelles séances
     for (const ex of s.exercises) {
       const done = ex.sets.filter(x => x.done);
       if (!done.length) { L.push(`• ${findExercise(S, ex.exId).name} : non fait`); continue; }
