@@ -141,11 +141,19 @@ export const equipOf = (S, ex) => ex.equip || findExercise(S, ex.exId).equip;
 // Dernière perf sur l'exercice, d'abord dans la MÊME séance (même programme) :
 // ailleurs, l'ordre et la fatigue des muscles changent, la charge n'est pas comparable.
 // place (remplacement) : uniquement ses propres passages, même séance, même place ; sinon les remplacements sont ignorés
+// Repère = la même séance (S2 avec S2) ET l'exercice à la même place (à une place près) :
+// un exercice fait en 1er n'a pas le même jus qu'en 4e, ce n'est donc pas un repère valable.
+const sKey = n => (/^(S\d+)\b/.exec((n || '').trim()) || [])[1] || null;
+const rankIn = (s, ex) => s.exercises.filter(e => doneWork(e).length).indexOf(ex) + 1;
 export function lastPerf(S, exId, excludeId, equip, programId, since, place) {
   let other = null;
   const sub = place != null;
+  const cur = S.active && S.active.id === excludeId ? S.active : null;
+  const curPos = cur ? cur.exercises.findIndex(e => e.exId === exId && !e.remplace) + 1 : 0;
+  const curKey = cur ? sKey(cur.programName) : null;
   for (const s of finishedSessions(S)) {
     if (s.id === excludeId) continue;
+    if (programId && curKey && sKey(s.programName) && sKey(s.programName) !== curKey) continue; // jamais S5 comme repère de S2
     if (sub) {
       if (s.programId !== programId) continue;
       const ex = s.exercises.find(e => e.exId === exId && e.remplace && e.place === place && (!equip || equipOf(S, e) === equip));
@@ -155,6 +163,7 @@ export function lastPerf(S, exId, excludeId, equip, programId, since, place) {
     if (since && s.programId === programId && new Date(s.start) < new Date(since)) continue; // données de cette séance jugées non fiables
     const ex = s.exercises.find(e => e.exId === exId && !e.remplace && (!equip || equipOf(S, e) === equip));
     if (!ex || !doneWork(ex).length) continue;
+    if (programId && s.programId === programId && curPos && Math.abs(rankIn(s, ex) - curPos) > 1) continue; // pas à la même place
     const r = { session: s, sets: doneWork(ex), pos: s.exercises.indexOf(ex) + 1 };
     if (!programId || s.programId === programId) return r;
     other ||= { ...r, other: true };
@@ -208,7 +217,7 @@ export function recommend(S, exId, idx, target, session, inc = 1, equip, place) 
   if (!sub && lp?.other && prog?.ignoreBefore) return { kg: +lp.sets[Math.min(idx, lp.sets.length - 1)].kg || null, reps: lo, repsTxt: `${lo}-${hi}`, fix: true, ref: lp.sets[Math.min(idx, lp.sets.length - 1)], other: (lp.session.programName || '').split(' ')[0],
     why: `Charge de départ à fixer aujourd'hui (données du 22/12 non fiables). Repère en ${(lp.session.programName || '').split(' ')[0]}, mais l'ordre et la fatigue sont différents : choisis une charge qui te met à ${lo}-${hi} reps à RPE ${fmtKg(rpe)}.` };
   if (!sub && !lp && prog?.ignoreBefore) return { kg: null, reps: lo, repsTxt: `${lo}-${hi}`, fix: true, why: `Charge de départ à fixer aujourd'hui (données du 22/12 non fiables) : trouve une charge pour ${lo}-${hi} reps à RPE ${fmtKg(rpe)}.` };
-  if (!lp) return { kg: null, reps: lo, repsTxt: `${lo}-${hi}`, why: `Première fois : trouve une charge pour ${lo}-${hi} reps à RPE ${fmtKg(rpe)}.` };
+  if (!lp) return { kg: null, reps: lo, repsTxt: `${lo}-${hi}`, why: `Pas encore de repère pour cet exercice à cette place dans cette séance : trouve une charge pour ${lo}-${hi} reps à RPE ${fmtKg(rpe)}.` };
   const sets = lp.sets;
   const ref = sets[Math.min(idx, sets.length - 1)];
   const refKg = +ref.kg || 0, refReps = +ref.reps || 0, refRpe = rpeOf(ref);

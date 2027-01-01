@@ -568,7 +568,7 @@ function planBox(ex, e, lp, curSet) {
   return `<div class="plan">
     <div class="pl-r pl-h"><span class="pl-n">N°</span><span class="pl-p">${lp ? `Dernière fois${lp.other ? ` (${esc((lp.session.programName || '').split(' ')[0])})` : ''} · ${when}` : 'Dernière fois'}</span><span class="pl-t">Aujourd'hui</span></div>
     ${rows}
-    ${!lp ? `<p class="pl-none">Première fois dans cette séance : pas encore de repère.</p>` : ''}
+    ${!lp ? `<p class="pl-none">Pas encore de repère à cette place dans cette séance : trouve une charge pour ${lo} à ${hi} reps à RPE 8. Elle servira de repère la prochaine fois.</p>` : ''}
     <p class="pl-rule">${rule}</p>
   </div>`;
 }
