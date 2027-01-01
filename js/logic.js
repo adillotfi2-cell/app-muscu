@@ -212,7 +212,8 @@ export function recommend(S, exId, idx, target, session, inc = 1, equip, place) 
   const sets = lp.sets;
   const ref = sets[Math.min(idx, sets.length - 1)];
   const refKg = +ref.kg || 0, refReps = +ref.reps || 0, refRpe = rpeOf(ref);
-  const allTop = sets.every(s => +s.reps >= hi);
+  // double progression série par série : une série qui atteint le haut de fourchette (RPE 9 max) monte seule en charge
+  const allTop = refReps >= hi;
   let kg = refKg, reps, repsTxt, why;
   if (allTop && (refRpe == null || refRpe <= 9) && !low) {
     if (refKg > 0) {
@@ -220,7 +221,7 @@ export function recommend(S, exId, idx, target, session, inc = 1, equip, place) 
       kg = roundStep(refKg * (1 + jump), step, 'up');
       if (kg <= refKg) kg = +(refKg + step).toFixed(2);
       reps = lo; repsTxt = `${lo}-${Math.min(hi, lo + 2)}`;
-      why = `Haut de fourchette atteint sur toutes les séries → +${fmtKg(kg - refKg)} kg.`;
+      why = `${hi} reps atteintes sur cette série la dernière fois (RPE ${refRpe != null ? fmtKg(refRpe) : '≤ 9'}) → +${fmtKg(kg - refKg)} kg.`;
     } else {
       reps = refReps + inc; repsTxt = `${reps}`;
       why = 'Haut de fourchette atteint → ajoute une rep ou du lest.';

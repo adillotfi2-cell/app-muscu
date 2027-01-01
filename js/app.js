@@ -500,6 +500,7 @@ function exerciseCard(ex, ei) {
             <div class="stepper"><button data-a="step" data-k="Lreps" data-d="-1" data-ei="${ei}" data-si="${si}">−</button><input inputmode="numeric" data-f="set.Lreps" data-ei="${ei}" data-si="${si}" value="${esc(s.Lreps ?? '')}" placeholder="${s.reps !== '' ? s.reps : ''}"><button data-a="step" data-k="Lreps" data-d="1" data-ei="${ei}" data-si="${si}">+</button><span class="u">${timed ? 'sec' : 'reps'} gauche</span></div>
             <span></span><span></span>
           </div>` : ''}
+          ${!s.done && isCur && si === curSet && findExercise(S, ex.exId).mode !== 'time' ? platesRow(ei, si, s, rec) : ''}
           <div class="sinfo">
             ${uni ? `<button class="lrchip ${s.lr ? 'on' : ''}" data-a="lrTog" data-ei="${ei}" data-si="${si}">${s.lr ? 'Droite ≠ gauche' : 'Droite = gauche'}</button>` : ''}
             ${s.done ? `<span class="small donel">✔ ${s.lr ? 'D ' : ''}${fmtKg(s.kg)} kg × ${s.reps}${timed ? ' s' : ''}${s.lr ? ` · G ${fmtKg(s.Lkg)} kg × ${s.Lreps}${timed ? ' s' : ''}` : ''}${s.rpe !== '' && s.rpe != null ? ` · RPE ${fmtKg(s.rpe)}` : ''}</span><span class="muted small">objectif ${tgt}</span>` : `${rec && !isW ? (s.target.note ? `<span class="muted small">${esc(s.target.note)}</span>` : '') : `<span class="muted small">${tgt}${s.target.note ? ' · ' + esc(s.target.note) : ''}</span>`}`}
@@ -524,6 +525,15 @@ function exerciseCard(ex, ei) {
 function applyRest(S, v) {
   for (const p of S.programs) for (const e of p.exercises || []) for (const t of e.sets || []) t.rest = v;
   for (const e of S.active?.exercises || []) for (const x of e.sets || []) if (!x.done && x.type !== 'warmup' && !(x.kind && x.kind !== 'normal')) { x.rest = v; if (x.target) x.target.rest = v; }
+}
+
+// Disques de la salle : un toucher ajoute le disque à la charge ; « à charger » décompose la charge visée
+const platesOf = S => (S.settings.plates?.length ? S.settings.plates : [20, 10, 5, 2.5, 1.25, 0.5, 0.25]).map(Number).filter(x => x > 0).sort((a, b) => b - a);
+function plateSplit(kg, plates) { const out = []; let r = Math.round(kg * 100) / 100; for (const p of plates) while (r >= p - 1e-6) { out.push(p); r = Math.round((r - p) * 100) / 100; } return r > 0.001 ? null : out; }
+function platesRow(ei, si, s, rec) {
+  const P = platesOf(S), cur = s.kg !== '' && s.kg != null ? +s.kg : rec?.kg, sp = cur > 0 ? plateSplit(cur, P) : null;
+  return `<div class="plates">${P.map(p => `<button data-a="plate" data-v="${p}" data-ei="${ei}" data-si="${si}">+${fmtKg(p)}</button>`).join('')}<button class="z" data-a="plate" data-v="0" data-ei="${ei}" data-si="${si}">0</button></div>
+    ${sp && sp.length > 1 ? `<p class="plates-t">${fmtKg(cur)} kg = ${sp.map(fmtKg).join(' + ')}</p>` : ''}`;
 }
 
 // Tableau « dernière fois / aujourd'hui » série par série, et la règle pour monter la charge
@@ -554,8 +564,7 @@ function planBox(ex, e, lp, curSet) {
   let rule;
   if (timed) rule = `Monte la difficulté quand tu tiens ${hi} s sur toutes les séries.`;
   else if (todayKg == null || !(todayKg > 0)) rule = `Trouve une charge qui te permet ${lo} à ${hi} reps en gardant 2 reps en réserve (RPE 8).`;
-  else if (upToday) rule = `La charge monte aujourd'hui : tu as fait ${hi} reps sur toutes les séries la dernière fois. Repars à ${lo} reps et remonte vers ${hi}.`;
-  else rule = `Passe à <b>${fmtKg(nextLoad(S, todayKg))} kg</b> dès que tu fais <b>${hi} reps sur les ${ws.length} séries</b> (RPE 9 max). D'ici là, garde ${fmtKg(todayKg)} kg et ajoute 1 rep par série à chaque séance.`;
+  else rule = upToday ? `<b>▲ La charge monte</b> sur ces séries : ${hi} reps atteintes la dernière fois. Repars vers ${lo} reps et remonte.` : `Chaque série avance seule : à <b>${hi} reps</b> (RPE 9 max), sa charge monte à la séance suivante. Sinon, +1 rep.`;
   return `<div class="plan">
     <div class="pl-r pl-h"><span class="pl-n">N°</span><span class="pl-p">${lp ? `Dernière fois${lp.other ? ` (${esc((lp.session.programName || '').split(' ')[0])})` : ''} · ${when}` : 'Dernière fois'}</span><span class="pl-t">Aujourd'hui</span></div>
     ${rows}
@@ -1355,6 +1364,7 @@ const move = (arr, i, d) => { const j = i + d; if (j < 0 || j >= arr.length) ret
 
 let shootBusy = false;
 const actions = {
+  plate(el) { const A = S.active, s = A.exercises[+el.dataset.ei].sets[+el.dataset.si], v = +el.dataset.v; s.kg = v === 0 ? 0 : Math.round(((+s.kg || 0) + v) * 100) / 100; save(); render(); },
   wkDay(el) { const k = el.dataset.k; ui.wkSel = ui.wkSel === k ? null : k; render(); },
   ci(el) { ui.checkin[el.dataset.k] = +el.dataset.v; render(); },
   hbInfo(el) { const h = HABITS.find(x => x.id === el.dataset.id); if (h) info(`${h.icon} ${h.name} : ${h.why}`); },
